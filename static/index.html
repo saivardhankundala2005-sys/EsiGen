@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EMERSON | EsiGen</title>
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="/static/images/favicon.png">
+    <link rel="shortcut icon" href="/static/favicon.ico">
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=4.7">
+    <!-- Marked.js for fast markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body class="workspace-body">
+    <!-- 3-PANEL AGENT WORKSTATION (Copilot / ChatGPT Layout) -->
+    <div class="app-layout" id="appLayout">
+        
+        <!-- ========================================================================= -->
+        <!-- 1. LEFT SIDEBAR: SESSION HISTORY LOG & QUICK STARTERS                      -->
+        <!-- ========================================================================= -->
+        <aside class="app-sidebar" id="appSidebar">
+            <div class="sidebar-header">
+                <div class="brand-box">
+                    <img src="/static/images/emerson-logo-dark-sidebar.png" alt="Emerson" class="sidebar-logo-img" width="130" height="19" style="height: 19px; width: 130px; max-width: 130px; object-fit: contain; display: block;">
+                    <span class="brand-divider">|</span>
+                    <span class="brand-esigen">EsiGen</span>
+                </div>
+                <button class="btn-new-chat" onclick="createNewSession()" title="Start New Session (Ctrl+K)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    <span>New Chat</span>
+                </button>
+            </div>
+
+            <!-- History Search Input -->
+            <div class="sidebar-search">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="historySearchInput" placeholder="Search past inquiries..." oninput="filterHistoryList(this.value)">
+            </div>
+
+            <!-- Session History Scroll Area -->
+            <div class="sidebar-scroll" id="sidebarScroll">
+                <div class="history-section-title">INQUIRY HISTORY</div>
+                <div class="history-list" id="historyList">
+                    <!-- Session cards dynamically injected here -->
+                </div>
+
+                <div class="history-section-title" style="margin-top: 26px;">PRODUCT EXPLORER</div>
+                <div class="quick-nav-list">
+                    <button class="quick-nav-btn" onclick="sendStarterQuery('What are the technical specifications, cybersecurity features, and I/O capacities for the DeltaV FB3000 RTU?')">
+                        <span class="nav-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="15" x2="23" y2="15"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="15" x2="4" y2="15"></line></svg>
+                        </span>
+                        <div class="nav-text">
+                            <span class="nav-title">DeltaV FB3000 RTU</span>
+                            <span class="nav-sub">Energy Transportation</span>
+                        </div>
+                    </button>
+                    <button class="quick-nav-btn" onclick="sendStarterQuery('What communication ports, protocols, and fiscal custody transfer standards does the FloBoss S600+ flow computer support?')">
+                        <span class="nav-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                        </span>
+                        <div class="nav-text">
+                            <span class="nav-title">FloBoss™ S600+</span>
+                            <span class="nav-sub">Custody Flow Computer</span>
+                        </div>
+                    </button>
+                    <button class="quick-nav-btn" onclick="sendStarterQuery('What analytical leak detection methods and RTTM algorithms does DeltaV PipelineManager software apply?')">
+                        <span class="nav-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+                        </span>
+                        <div class="nav-text">
+                            <span class="nav-title">PipelineManager RTTM</span>
+                            <span class="nav-sub">Leak Detection & Modeling</span>
+                        </div>
+                    </button>
+                    <button class="quick-nav-btn" onclick="sendStarterQuery('What engineering simulation capabilities and transient hydraulic modeling are supported by PipelineStudio?')">
+                        <span class="nav-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                        </span>
+                        <div class="nav-text">
+                            <span class="nav-title">PipelineStudio™</span>
+                            <span class="nav-sub">Hydraulic Simulation</span>
+                        </div>
+                    </button>
+                    <button class="quick-nav-btn" onclick="sendStarterQuery('What protocols, telemetry options, and architectures does OpenEnterprise SCADA support for pipeline operations?')">
+                        <span class="nav-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                        </span>
+                        <div class="nav-text">
+                            <span class="nav-title">OpenEnterprise SCADA</span>
+                            <span class="nav-sub">Pipeline Telemetry</span>
+                        </div>
+                    </button>
+                    <button class="quick-nav-btn" onclick="sendStarterQuery('What is the Rosemount Gas Chromatograph lineup for gas analysis and custody transfer?')">
+                        <span class="nav-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31"></path><path d="M14 2v7.31"></path><path d="M8.5 2h7"></path><path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path><path d="M5.52 16h12.96"></path></svg>
+                        </span>
+                        <div class="nav-text">
+                            <span class="nav-title">Gas Chromatographs</span>
+                            <span class="nav-sub">Rosemount 370XA / 700XA</span>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+        </aside>
+
+        <!-- ========================================================================= -->
+        <!-- 2. MIDDLE PANEL: CONVERSATION STREAM & QUERY MAIN INTERFACE               -->
+        <!-- ========================================================================= -->
+        <main class="app-main" id="appMain">
+            <!-- Main Navigation Header -->
+            <header class="main-header">
+                <div class="header-left">
+                    <button class="panel-toggle-btn" id="toggleSidebarBtn" onclick="toggleSidebar()" title="Toggle History Log Sidebar">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                    </button>
+                    <div class="active-topic-badge" id="activeTopicBadge">
+                        <span class="topic-dot"></span>
+                        <span class="topic-title" id="activeTopicTitle">New Technical Session</span>
+                    </div>
+                </div>
+
+                <div class="header-right">
+                    <button class="header-icon-btn" onclick="clearCurrentChat()" title="Clear Current Conversation Thread">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        <span>Clear</span>
+                    </button>
+                    <button class="header-icon-btn active-inspector-toggle" id="toggleInspectorBtn" onclick="toggleInspector()" title="Toggle Brochures & Docs Panel">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+                        <span id="inspectorToggleText">Brochures & Docs</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Scrollable Conversation Viewport -->
+            <div class="chat-viewport" id="chatViewport">
+                <!-- Welcome Screen (Visible on empty session) -->
+                <div class="welcome-container" id="welcomeContainer">
+                    <div class="welcome-brand-mark">
+                        <img src="/static/images/emerson-logo.png" alt="Emerson Official Logo" class="welcome-hero-logo" width="132" height="60" style="height: 60px; width: 132px; max-width: 140px; object-fit: contain; display: block; margin: 0 auto 8px auto;">
+                        <span class="welcome-agent-label">EsiGen</span>
+                    </div>
+                    <h1 class="welcome-title">Technical Product Specialist</h1>
+                    <p class="welcome-desc">
+                        Explore technical specifications, system architectures, parameter tables, and official documentation across Emerson products.
+                    </p>
+
+                    <div class="starter-cards-grid">
+                        <div class="starter-card" onclick="sendStarterQuery('What are the technical specifications, cybersecurity features, and I/O capacities for the DeltaV FB3000 RTU?')">
+                            <div class="starter-top">
+                                <span class="starter-badge">Energy Transportation</span>
+                                <span class="starter-arrow">↗</span>
+                            </div>
+                            <h3>DeltaV™ FB3000 RTU Controller</h3>
+                            <p>Examine firmware signing, DNP3 SAV5 cybersecurity, operating temperature (-40°C to 75°C), and expansion up to 36 meter runs.</p>
+                        </div>
+
+                        <div class="starter-card" onclick="sendStarterQuery('What communication ports, protocols, and fiscal custody transfer standards does the FloBoss S600+ flow computer support?')">
+                            <div class="starter-top">
+                                <span class="starter-badge">Custody Flow Computer</span>
+                                <span class="starter-arrow">↗</span>
+                            </div>
+                            <h3>FloBoss™ S600+ Flow Computer</h3>
+                            <p>Explore fiscal metering, dual prover runs, Config600 Pro configuration tools, Modbus/Ethernet, and OIML certifications.</p>
+                        </div>
+
+                        <div class="starter-card" onclick="sendStarterQuery('What analytical leak detection methods and RTTM algorithms does DeltaV PipelineManager software apply?')">
+                            <div class="starter-top">
+                                <span class="starter-badge">Midstream Software</span>
+                                <span class="starter-arrow">↗</span>
+                            </div>
+                            <h3>DeltaV PipelineManager™ RTTM</h3>
+                            <p>Query real-time hydraulic modeling, volume balance, acoustic wave tracking, batch scheduling, and slack line conditions.</p>
+                        </div>
+
+                        <div class="starter-card" onclick="sendStarterQuery('What engineering simulation capabilities and transient hydraulic modeling are supported by PipelineStudio?')">
+                            <div class="starter-top">
+                                <span class="starter-badge">Pipeline Simulation</span>
+                                <span class="starter-arrow">↗</span>
+                            </div>
+                            <h3>PipelineStudio™ Simulator</h3>
+                            <p>Review steady-state and transient hydraulic simulation for gas and liquid networks, surge analysis, and compressor optimization.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Messages Container -->
+                <div class="messages-stream" id="messagesStream">
+                    <!-- Chat bubbles injected dynamically -->
+                </div>
+            </div>
+
+            <!-- Bottom Sticky Query Input Dock -->
+            <div class="query-dock">
+                <!-- Query Form -->
+                <form class="query-form" id="queryForm" onsubmit="handleQuerySubmit(event)">
+                    <div class="input-shell">
+                        <textarea 
+                            id="queryInput" 
+                            rows="1" 
+                            placeholder="Ask an engineering or specification question (e.g. FloBoss S600+ protocols, FB3000 I/O specs, PipelineManager RTTM)..." 
+                            onkeydown="handleKeyDown(event)"
+                            oninput="autoResizeInput(this)"
+                        ></textarea>
+                        
+                        <div class="input-actions">
+                            <span class="input-hint">↵ Send</span>
+                            <button type="submit" class="send-btn" id="sendBtn" title="Send technical inquiry (Enter)">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+            </div>
+        </main>
+
+        <!-- ========================================================================= -->
+        <!-- 3. RIGHT SIDEBAR: BROCHURES & DOCS SCROLLER                                -->
+        <!-- ========================================================================= -->
+        <aside class="app-inspector" id="appInspector">
+            <div class="inspector-header">
+                <div class="inspector-title-box">
+                    <span class="inspector-glyph">📄</span>
+                    <h2 class="inspector-title">Brochures & Docs</h2>
+                </div>
+                <button class="inspector-close-btn" onclick="toggleInspector()" title="Collapse Panel">✕</button>
+            </div>
+
+            <div class="inspector-scroll" id="inspectorScroll">
+                <!-- Empty Placeholder when no inquiries exist in this session -->
+                <div class="empty-media-msg" id="emptyInspectorMsg">
+                    <span>Ask about any Emerson product (e.g. FloBoss S600+, FB3000, PipelineStudio, PipelineManager) to view its official brochures, data sheets, and technical documentation.</span>
+                </div>
+
+                <!-- Continuous scrollable feed of all inquiry turns -->
+                <div class="inspector-feed" id="inspectorFeed"></div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Application Script -->
+    <script src="/static/app.js?v=4.7"></script>
+</body>
+</html>

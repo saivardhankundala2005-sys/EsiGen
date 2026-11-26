@@ -1,0 +1,30 @@
+{
+  "title": "DL8000 Preset Controller",
+  "category": "energy_transportation_solutions",
+  "url": "https://www.emerson.com/en/automation-systems/scada-systems/scada-systems-for-energy-transportation/dl8000-preset-controller",
+  "breadcrumbs": [
+    "Automation Systems",
+    "SCADA System for Energy and Transportation",
+    "Scada Systems For Energy Transportation"
+  ],
+  "sections": {
+    "Overview": [
+      "Precision Loading and Blending for Hydrocarbon Liquids"
+    ],
+    "Precision Loading and Blending for Hydrocarbon Liquids": [
+      "Designed for the task of controlling the loading and unloading of hydrocarbon liquids in or out of transporting vessels such as tanker trucks, rail cars, ships, storage tanks, and pipelines. The DL8000 is capable of performing all blending, measurement, control, and monitoring needed to provide highly productive and rapid operations for most common loading configurations used in the industry."
+    ],
+    "Features": [
+      "* Straight forward, fill-in-the-blanks approach to configuration\n* Easily configurable for different liquids and for batch loading and reporting\n* Flow properties calculations based on the latest American Petroleum Institute (API) recommendations for best accuracy and repeatability\n* Sequential and ratio blending of up to four products\n* Measurement and control of injected additives\n* Capable of double-precision math, reducing meter-to-meter differences and avoid early totalizer rollover\n* Corrections for temperature, pressure, and density\n* Electrical isolation and built-in surge control, protecting electronics from lightning and user wiring errors\n* Wide-ranging communications capability including Ethernet, EIA232, and EIA485\n* AC sensing of permissive circuits for safe loading and AC or DC control of pumps and valves\n* User-entered vapor pressure for light hydrocarbons\n* Archival storage of 450 alarms and 200 transactions with up to four batches per transaction"
+    ],
+    "Config600\u2122 Configuration Software": [
+      "A suite of tools that enable you to monitor and configure DL8000 Presets. With Config600 tools, engineers can build configurations that allow the DL8000 to handle a single meter run (measurement stream) up to both a gas and liquid station with multiple meter runs and proving.",
+      "* Config600 Pro provides a full workbench for building complex configurations using the powerful Logicalc facility\n* Config600 Lite allows you to upload, download, and edit existing configurations\n* Config600 Lite Plus adds the ability to build standard applications\n* IPL 600 provides configuration transfer and communication port configuration capability\n* Windows-based, easy to use interface\n* Dialog boxes help direct selections and data entry\n* Drop down menus and pre-loaded values in fields simplify the process of building configurations\n* Separate configuration and maintenance applications\n* Powerful Logicalc scripting language\n* Password security\n* Common application templates"
+    ],
+    "DS800 Development Suite": [
+      "Create custom programs for the ROC800, DL8000, FloBoss\u2122 107, and FloBoss\u2122 107E Flow Computers. DS800 lets users create custom continuous and discrete control strategies using any of six programming languages.",
+      "* Cross-reference (bindings) between variables in separate ROC800 units\n* Offline simulation for diagnostics and testing\n* Online debugging and modification of programs\n* Locking and forcing of variables\n* User developed functions and function blocks and user defined templates\n* Access to ROC800 and FB107 internal data and functionality"
+    ]
+  },
+  "related_pdfs": []
+}

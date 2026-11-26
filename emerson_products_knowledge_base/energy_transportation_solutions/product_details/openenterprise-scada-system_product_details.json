@@ -1,0 +1,27 @@
+{
+  "title": "OpenEnterprise\u2122 SCADA System",
+  "category": "energy_transportation_solutions",
+  "url": "https://www.emerson.com/en/automation-systems/advanced-industry-software/oil-and-gas/software-for-energy-transportation-storage/openenterprise-scada-system",
+  "breadcrumbs": [
+    "Automation Systems",
+    "Advanced Industry Software",
+    "Software for Energy Transportation & Storage"
+  ],
+  "sections": {
+    "Overview": [
+      "Real-Time Visibility and Control for Distributed Energy and Industrial Operations"
+    ],
+    "Real-Time Visibility and Control for Distributed Energy and Industrial Operations": [
+      "OpenEnterprise\u2122 v3 is a SCADA platform designed for remote oil and gas applications where data integrity and uptime are essential over complex communications networks, enabling you to improve productivity, enterprise integration, reliability, and profitability. By linking operations with back office business systems, OpenEnterprise unlocks process data and transforms the efficiency and profitability of your operation. Your remote oil and gas operations are easier, safer, and more productive."
+    ],
+    "Protecting Critical Infrastructure with Cyber-Secure Solutions": [
+      "Centralizing cybersecurity is a proven way to safeguard vulnerable assets. Learn how Emerson can help."
+    ],
+    "Features": [
+      "* Reduced system management costs and resources\n* Reduced maintenance and migration costs with support for a mixture of legacy and current hardware\n* Ease of integration with business systems\n* Improved business processes and access to data\n* Industry standard protocols and interfaces (DNP3, OPC, etc.)\n* Native AMS Device Manager interface\n* DeltaV\u2122 RTU Connect solution\n* EFM data export to FLOWCAL and PGAS and FLOWCAL CFX export for both gas and liquids\n* VMWare\u00ae virtualization\n* Field equipment asset modeling and data abstraction\n* Powerful Action Engine automates a wide range of system administration and data management tasks\n* Open Database access via SQL, ODBC and OPC supports most business systems"
+    ]
+  },
+  "related_pdfs": [
+    "https://www.emerson.com/is/content/emerson/emerson/en/systems-and-software/deltav-scada-systems/brochures-and-flyers/documents/cybersecurity-emerson-scada-solutions-for-oil-gas-brochure.pdf"
+  ]
+}

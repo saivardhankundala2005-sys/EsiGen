@@ -1,0 +1,61 @@
+# ==============================================================================
+# Emerson EsiGen - Git Ignore Configuration
+# ==============================================================================
+
+# API Keys & Secrets (CRITICAL: Never commit .env to GitHub)
+.env
+*.env
+*.key
+*.pem
+secrets/
+
+# Large Cache & Build Artifacts (Exceeds GitHub 100MB limit)
+embeddings_cache.json
+embeddings_cache.json.tmp
+*.tmp
+*.log
+
+# Large Binary PDF Manuals (Omit from Git to prevent 875MB push timeout)
+emerson_products_knowledge_base/**/brochures_and_datasheets/
+data/emerson_midstream/downloaded_pdfs/
+*.pdf
+
+# Python Bytecode & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# IDE & Editor Settings
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
