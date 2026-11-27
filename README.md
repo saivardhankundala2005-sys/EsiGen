@@ -1,299 +1,65 @@
-# Emerson EsiGen: Enterprise Retrieval-Augmented Generation (RAG) Product Specialist
+# Emerson EsiGen: Developer Architecture and Implementation Guide
 
-[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.14-004B87?logo=python&logoColor=white)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.14-004B87?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector%20Store-FF6F00)](https://trychroma.com)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5+-FF6F00)](https://trychroma.com)
 [![Google Gemini](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash-4285F4?logo=google&logoColor=white)](https://ai.google.dev/)
 [![Microsoft Azure Ready](https://img.shields.io/badge/Microsoft%20Azure-Enterprise%20Ready-0078D4?logo=microsoftazure&logoColor=white)](https://azure.microsoft.com/)
-[![Repository Status](https://img.shields.io/badge/Build-Passing-brightgreen)](#automated-verification-and-test-suite)
+[![Build Status](https://img.shields.io/badge/Test%20Suite-6%2F6%20Passing-brightgreen)](#8-testing-and-verification-framework)
 [![License](https://img.shields.io/badge/Emerson-Internal%20Engineering-004B87)](https://www.emerson.com)
 
-**EsiGen** (*Emerson Solutions and Systems Intelligent Generation*) is an enterprise-grade AI technical product specialist and Retrieval-Augmented Generation (RAG) workstation engineered for **Emerson Automation Solutions**. 
+**EsiGen** (*Emerson Solutions and Systems Intelligent Generation*) is an enterprise-grade AI technical product specialist and Retrieval-Augmented Generation (RAG) workstation designed for **Emerson Automation Solutions**.
 
-The system synthesizes complex industrial automation manuals, product data sheets, and engineering bulletins into a high-precision, zero-hallucination interactive assistant. It enables systems engineers, proposal architects, and field operators to query technical parameters, communication protocols, custody-transfer compliance standards, and hydraulic algorithms with instant source attribution to canonical Emerson publications.
+This document is written for software engineers, AI developers, and system architects who need to understand the codebase, set up a local development environment, extend knowledge retrieval, inspect runtime execution flows, and deploy or migrate the system into enterprise environments.
 
 ---
 
 ## Table of Contents
 
-1. [Executive Summary and Industrial Problem](#1-executive-summary-and-industrial-problem)
-2. [Supported Portfolios and Knowledge Base Inventory](#2-supported-portfolios-and-knowledge-base-inventory)
+1. [System Overview and Tech Stack](#1-system-overview-and-tech-stack)
+2. [Developer Quick Start and Local Setup](#2-developer-quick-start-and-local-setup)
 3. [End-to-End System Architecture](#3-end-to-end-system-architecture)
-4. [Data Ingestion, Extraction, and Chunking Pipeline](#4-data-ingestion-extraction-and-chunking-pipeline)
-5. [Vector Database and Mathematical Formulation](#5-vector-database-and-mathematical-formulation)
-6. [Agentic Brain, Memory, and Guardrail Mechanisms](#6-agentic-brain-memory-and-guardrail-mechanisms)
-7. [Enterprise Copilot Workstation Interface](#7-enterprise-copilot-workstation-interface)
-8. [Microsoft Ecosystem and Azure Enterprise Integration](#8-microsoft-ecosystem-and-azure-enterprise-integration)
-9. [REST API Specification](#9-rest-api-specification)
-10. [Installation and Quick Start Guide](#10-installation-and-quick-start-guide)
-11. [Automated Verification and Test Suite](#11-automated-verification-and-test-suite)
-12. [Repository Directory Structure](#12-repository-directory-structure)
-13. [Technical Documentation and Deliverables Index](#13-technical-documentation-and-deliverables-index)
-14. [Compliance, Intellectual Property, and License](#14-compliance-intellectual-property-and-license)
+4. [Agentic Brain and Retrieval Pipeline Deep Dive](#4-agentic-brain-and-retrieval-pipeline-deep-dive)
+5. [Data Ingestion and Vector Database Pipeline](#5-data-ingestion-and-vector-database-pipeline)
+6. [Front-End Workstation Architecture](#6-front-end-workstation-architecture)
+7. [REST API Reference](#7-rest-api-reference)
+8. [Testing and Verification Framework](#8-testing-and-verification-framework)
+9. [Microsoft Azure Enterprise Migration Blueprint](#9-microsoft-azure-enterprise-migration-blueprint)
+10. [Repository Codebase Map](#10-repository-codebase-map)
+11. [Development Guidelines and Contributing](#11-development-guidelines-and-contributing)
 
 ---
 
-## 1. Executive Summary and Industrial Problem
+## 1. System Overview and Tech Stack
 
-In high-consequence process automation, oil and gas pipelines, and terminal logistics, technical specifications require absolute accuracy. A minor discrepancy regarding an I/O module rating, maximum ambient operating temperature, fiscal custody-transfer compliance standard, or transient leak detection parameter can lead to operational downtime, regulatory non-compliance, or catastrophic equipment damage.
+EsiGen solves the problem of high-consequence technical lookups across fragmented industrial automation documentation. The core technical requirements are:
+- **Zero Hallucination**: No speculative synthesis of electrical ratings, communications protocols, or custody-transfer accuracy equations.
+- **Sub-Second Retrieval**: Fast approximate nearest-neighbor search across indexed technical publications.
+- **Conversational Continuity**: Accurate pronoun and follow-up query resolution across multi-turn dialogs.
+- **Multi-Modal Document Hydration**: Simultaneous delivery of grounded textual answers, canonical PDF download cards, and high-resolution architectural schematics.
 
-### The Challenge
-- **Fragmented Engineering Assets**: Critical documentation is dispersed across hundreds of individual PDF data sheets (e.g., D301... and D352... document series), application bulletins, customer slide decks, and web portals.
-- **High-Latency Lookups**: Field technicians and sales architects spend substantial time manually cross-referencing multi-page tables to confirm pinouts, protocol support (Modbus, DNP3, HART-IP), and software capabilities.
-- **Hallucination Risk in Generic LLMs**: Public general-purpose large language models routinely invent pin configurations, false certifications, and nonexistent hardware options when queried on proprietary industrial equipment.
+### Core Technology Matrix
 
-### The Solution: EsiGen
-EsiGen eliminates hallucinations by enforcing strict document-grounded synthesis. Every answer is constructed exclusively from verified, high-dimensional vector chunks retrieved from official Emerson documentation. When a requested specification is not present in the indexed literature, the system issues a bounded, transparent notification rather than extrapolating or guessing.
-
----
-
-## 2. Supported Portfolios and Knowledge Base Inventory
-
-The EsiGen knowledge base indexes 353 verified technical publications, comprehensive Markdown catalog pages, and high-resolution engineering schematics across two core industrial portfolios:
-
-### 2.1 Midstream Software Solutions
-- **DeltaV PipelineManager Suite**: Real-Time Transient Modeling (RTTM), analytical leak detection, rupture and acoustic wave detection, pipeline inventory management, and pressure relief valve monitoring.
-- **DeltaV PipelineStudio**: Steady-state and transient hydraulic modeling engine for liquid and gas pipeline networks, compressor station dynamics, multi-phase fluid calculations, and emerging fluid simulation (pure Hydrogen and Carbon Capture CO2).
-- **DeltaV TerminalManager**: Modern terminal automation and logistics software, rail/truck/marine load rack automation, physical stock tracking, Bill of Lading (BOL) generation, and ERP inventory synchronization.
-- **DeltaV SchedulingManager**: Event-driven and time-driven pipeline scheduling for liquids transmission pipelines and terminal tank farms.
-- **DeltaV Order-to-Cash (O2C) Manager**: Commercial gas and liquid contract management, nomination tracking, capacity allocation, tariff accounting, and shipper billing.
-- **Specialized Batch Tracking and Pigging**: Hydraulic batch tracking with dynamic interface transmix estimation, commercial batch scheduling, scraper/pig transit ETA tracking, and Drag-Reducing Agent (DRA) degradation simulation.
-
-### 2.2 Energy Transportation Solutions
-- **DeltaV FB3000 Remote Terminal Unit (RTU)**: High-density, modular RTU controller supporting up to 36 meter runs, redundant CPU and power configurations, wide temperature range (-40 deg C to +75 deg C), DNP3 Secure Authentication (SAV5), and modular I/O chassis.
-- **FloBoss S600+ Custody Flow Computer**: High-accuracy fiscal flow computer for multi-stream gas and liquid custody transfer, dual prover loop verification, 24-bit analog inputs, high-speed pulse inputs, and compliance with AGA 3, AGA 7, AGA 8, AGA 9, AGA 11, API MPMS, and OIML R117.
-- **ROC800 Series**: Microprocessor-based remote controller platform for oil and gas production metering, gas lift, and plunger lift operations.
-- **OpenEnterprise SCADA Platform**: High-availability SCADA telemetry host designed for multi-protocol wide-area pipeline networks, historical archiving, and graphical HMI displays.
-- **Rosemount Gas Chromatographs**: Process gas chromatographs (370XA and 700XA series) for heating value calculation, C6+ and C9+ natural gas composition analysis, and fiscal energy billing.
+| Layer | Technology | Version / Specification | Role in System |
+| :--- | :--- | :--- | :--- |
+| **Backend Runtime** | Python | 3.10 to 3.14 (Tested on 3.11, 3.14) | Core language runtime |
+| **Web Server** | FastAPI / Uvicorn | FastAPI >= 0.110.0, Uvicorn >= 0.28.0 | Asynchronous REST API, static asset mounting |
+| **Vector Store** | ChromaDB | >= 0.5.0 | Persistent local HNSW vector index in SQLite/binary files |
+| **Embeddings Model** | Gemini Embedding 2 | `models/gemini-embedding-2` (3072-dim) | Dense vector representations for queries & chunks |
+| **Generative LLM** | Gemini 2.5 Flash | `gemini-2.5-flash` (Fallbacks: 3.8, 1.5) | Grounded response synthesis under strict system prompt |
+| **Document Parser** | PyPDF / BeautifulSoup4 | `pypdf >= 4.0.0`, `bs4 >= 4.12.0` | Layout-aware extraction from multi-column technical PDFs |
+| **Front-End Client** | Vanilla JavaScript / HTML5 | ECMAScript 2022, CSS Grid/Flexbox | 3-panel Copilot workstation, continuous scroller, zero build step |
 
 ---
 
-## 3. End-to-End System Architecture
+## 2. Developer Quick Start and Local Setup
 
-EsiGen implements a decoupled, multi-tiered architecture separating client presentation, API gateway management, deterministic vector search, and model inference:
+### 2.1 Prerequisites
+- **Git**: Installed and on system PATH.
+- **Python**: 3.10, 3.11, 3.12, or 3.14 installed with pip.
+- **Google Gemini API Key**: Free tier or paid key from [Google AI Studio](https://aistudio.google.com/).
 
-```
-[Client Tier: Browser / WebView2 / Microsoft Teams]
-       |
-       | HTTP POST /api/chat (JSON: query, history, top_k)
-       v
-[API Gateway: FastAPI + Uvicorn Async Server]
-       |
-       v
-[Agentic Brain: agent.py]
-  +-- 1. Query Normalizer (Technical typo correction)
-  +-- 2. Contextual Memory (Reverse-chronological traversal: Turn N-1)
-  +-- 3. Intent & Pronoun Classifier (Follow-up vs. New Topic)
-  +-- 4. Guardrail Boundary Evaluator (Similarity Threshold >= 0.58)
-  +-- 5. Hybrid Retrieval Engine (Cosine Vector Search + Keyword Boost)
-  +-- 6. Canonical Title Resolver (Maps raw filenames to official D301... IDs)
-  +-- 7. Grounded Prompt Synthesizer (Strict zero-hallucination constraint)
-       |
-       +---> [Storage Tier: ChromaDB Vector Database]
-       |       Collection: "emerson_product_catalog"
-       |       HNSW Graph (Cosine Space, 2,025 chunks, 3072-dim)
-       |
-       +---> [Model Tier: Google Gemini 2.5 Flash / Azure OpenAI]
-               Automated Round-Robin Key Rotation & Quota Backoff
-       |
-       v
-[Structured Response Delivery]
-  - Grounded Markdown Technical Narrative
-  - Primary Canonical Document Card
-  - Collapsible Secondary Source Drawer
-  - High-Resolution Engineering Schematics and Architecture Maps
-```
-
----
-
-## 4. Data Ingestion, Extraction, and Chunking Pipeline
-
-The indexing pipeline transforms raw industrial documentation into mathematically optimized, semantically cohesive chunks.
-
-### 4.1 Layout-Aware Document Parsing
-Industrial data sheets feature dense multi-column tables, technical parameter callouts, pinout schematics, and legal compliance footers. Standard naive text extraction often garbles adjacent column text. EsiGen uses a layout-aware PDF extraction engine (`pypdf` with physical layout analysis) coupled with HTML DOM traversal for web portals, ensuring that:
-- Tabular parameter rows remain bound to their respective column headers.
-- Electrical, mechanical, and environmental specifications preserve their metric/imperial units.
-- Document numbers (e.g., `D351555X012`) and publication dates are cataloged as immutable metadata.
-
-### 4.2 Semantic Window Chunking
-- **Chunk Size**: 1,200 characters per chunk, matching the semantic boundary of typical technical specification sections.
-- **Sliding Overlap**: 200 characters of contiguous overlap between adjacent chunks to prevent sentence or numerical table truncation across boundaries.
-- **Metadata Tagging**: Each chunk is indexed with a structured payload:
-  ```json
-  {
-    "doc_id": "D351555X012",
-    "title": "DeltaV PipelineStudio Software Data Sheet",
-    "domain_tab": "Midstream Software Solutions",
-    "product_suite": "PipelineStudio",
-    "source_file": "data/emerson_midstream/downloaded_pdfs/D351555X012.pdf",
-    "section": "Hydraulic Transient Simulation Engine"
-  }
-  ```
-
----
-
-## 5. Vector Database and Mathematical Formulation
-
-### 5.1 Dense Vector Embeddings
-Text chunks and runtime search queries are mapped into a high-dimensional continuous semantic space using `models/gemini-embedding-2` (fallback: `models/gemini-embedding-001`) with an output dimension of $D = 3072$.
-
-### 5.2 Cosine Similarity Metric
-Retrieval ranking is determined by evaluating the cosine similarity between the embedded user query vector $\mathbf{q} \in \mathbb{R}^D$ and each indexed document chunk vector $\mathbf{d}_i \in \mathbb{R}^D$:
-
-$$\text{sim}(\mathbf{q}, \mathbf{d}_i) = \frac{\mathbf{q} \cdot \mathbf{d}_i}{\|\mathbf{q}\|_2 \|\mathbf{d}_i\|_2} = \frac{\sum_{j=1}^{D} q_j d_{i,j}}{\sqrt{\sum_{j=1}^{D} q_j^2} \sqrt{\sum_{j=1}^{D} d_{i,j}^2}}$$
-
-In ChromaDB, the cosine distance is defined as:
-
-$$\text{dist}_{\text{cosine}}(\mathbf{q}, \mathbf{d}_i) = 1 - \text{sim}(\mathbf{q}, \mathbf{d}_i)$$
-
-Chunks with the smallest cosine distance are retrieved into the candidate set.
-
-### 5.3 Hierarchical Navigable Small World (HNSW) Index
-To achieve sub-millisecond retrieval latency across the 2,025 chunks, the vector database constructs an approximate nearest neighbor HNSW graph with parameters:
-- Metric: `cosine`
-- Construction factor ($efConstruction$): 100
-- Graph connectivity degree ($M$): 16
-- Search depth ($efSearch$): 50
-
----
-
-## 6. Agentic Brain, Memory, and Guardrail Mechanisms
-
-The agent orchestrator (`agent.py`) executes multi-stage validation before querying the foundation model.
-
-### 6.1 Reverse-Chronological Conversational Memory
-In real-world engineering workflows, users frequently submit ambiguous follow-up questions:
-- *Turn 1*: "Tell me about the FloBoss S600+."
-- *Turn 2*: "What protocols does it support?"
-- *Turn 3*: "What about its accuracy and prover loops?"
-
-Conventional RAG systems that query only the current prompt fail on Turns 2 and 3 because the query contains only relative pronouns (*"it"*, *"its"*). EsiGen inspects the conversation history in reverse-chronological order (inspecting Turn $N-1$ before Turn $N-2$). It identifies the active Emerson product entity, reformulates the retrieval vector, and fetches the appropriate specifications without resetting the session context.
-
-### 6.2 Strict Domain Guardrails and Anti-Hallucination Gate
-To preserve industrial safety and integrity, queries must satisfy domain verification checks:
-1. **Cosine Confidence Threshold**: If the maximum retrieval similarity $\max_i \text{sim}(\mathbf{q}, \mathbf{d}_i) < 0.58$, the query is classified as out-of-scope or unverified.
-2. **Deterministic Fallback**: Rather than fabricating an answer, the agent delivers a structured Guardrail Notice detailing the supported Emerson domains and inviting the user to refine their inquiry.
-3. **Explicit Unknown Handling**: If an indexed document discusses the product but does not mention a specific requested feature (e.g., asking for non-existent quantum encryption on an RTU), the system explicitly states that the verified documentation contains no such specification.
-
-### 6.3 Automated API Key Rotation and Quota Resilience
-The production agent incorporates a multi-key round-robin rotation pool:
-- Multiple keys configured via `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, etc.
-- In the event of an `HTTP 429 Too Many Requests` or quota exhaustion, the engine catches the exception, shifts the active pointer to the next valid key, and retries with exponential backoff, ensuring uninterrupted service.
-
----
-
-## 7. Enterprise Copilot Workstation Interface
-
-The front-end interface (`static/index.html`, `static/style.css`, `static/app.js`) is constructed to mirror the clean, modern industrial aesthetic of Emerson corporate applications.
-
-### 7.1 Interface Design Standards
-- **Color Palette**: Emerson Navy Blue (`#004B87`), Industrial Mint/Green (`#00A859`), Deep Enterprise Slate (`#0B1727`), and Crisp Workspace White (`#FFFFFF`).
-- **Typography**: Clean, sans-serif system fonts optimized for technical data readability.
-- **Layout Architecture**: 3-panel ergonomic workstation featuring:
-  - **Left Sidebar**: Session history, quick-inquiry shortcuts, and product portfolio directory.
-  - **Center Viewport**: Conversational dialogue feed, markdown tables, code blocks, and real-time streaming tokens.
-  - **Right Sidebar (Brochures & Docs Inspector)**: Continuous history feed displaying official PDF brochures, data sheet download links, and engineering schematics.
-
-### 7.2 Usability Features
-- **Independent Inspection Scroller**: Previous query documents remain accessible in the right sidebar. When a user asks a new question, previous literature is preserved in chronological order (`Inquiry #1`, `Inquiry #2`, etc.) rather than vanishing.
-- **Single-Source Card with Collapsible Drawer**: The primary, most relevant technical publication is prominently presented, while supplementary citations are tucked inside a `▾ View X more sources` accordion to prevent screen clutter.
-- **Embedded Architectural Schematics**: Technical queries regarding controllers or software architectures display authentic SVG/PNG diagrams (e.g., FB3000 RTU hardware backplane, FloBoss S600+ metering skid, PipelineStudio hydraulic topology).
-- **Client Session Persistence**: Complete conversation history and inspector feeds are stored in browser `localStorage`, allowing technicians to refresh or reopen browser tabs without losing context.
-
----
-
-## 8. Microsoft Ecosystem and Azure Enterprise Integration
-
-Because Emerson operates primarily within the Microsoft enterprise stack, EsiGen was engineered with an explicit migration blueprint mapping open-source and Google components to Microsoft Azure and Microsoft 365 services.
-
-| Architectural Component | Current Implementation | Microsoft Azure Enterprise Alternative |
-| :--- | :--- | :--- |
-| **Embeddings Model** | Google Gemini Embedding (3072-dim) | **Azure OpenAI `text-embedding-3-large`** (3072-dim) |
-| **Generative LLM Engine** | Google Gemini 2.5 Flash | **Azure OpenAI GPT-4o / GPT-4o-mini** |
-| **Vector Database** | ChromaDB (Local HNSW Index) | **Azure AI Search** (Enterprise Vector + Semantic Ranker) |
-| **Agent Framework** | Custom Python Orchestrator | **Microsoft Semantic Kernel / AutoGen** |
-| **API Backend** | FastAPI / Uvicorn Server | **Azure Container Apps / Azure App Service** |
-| **Identity & Access** | Environment API Keys | **Microsoft Entra ID (Azure AD) + Azure Key Vault** |
-| **Enterprise Client** | Web Workstation (`index.html`) | **Microsoft Teams Bot / Copilot Studio / DeltaV Live HMI** |
-
-For the complete architectural migration guide, enterprise security matrices, and infrastructure-as-code templates, refer to:
-- [Microsoft Enterprise Architecture & Alternatives](MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md)
-- [Step-by-Step Build Guide & Microsoft Implementation](STEP_BY_STEP_BUILD_GUIDE_AND_MICROSOFT_IMPLEMENTATION.md)
-
----
-
-## 9. REST API Specification
-
-The FastAPI application (`server.py`) provides clean, documented REST endpoints.
-
-### 9.1 System Health
-- **Endpoint**: `GET /api/health`
-- **Description**: Returns operational status, vector store chunk count, and registered domain catalogs.
-- **Sample Response**:
-  ```json
-  {
-    "status": "online",
-    "agent_ready": true,
-    "indexed_chunks": 2025,
-    "domains": [
-      "Midstream Software Solutions",
-      "Energy Transportation Solutions"
-    ]
-  }
-  ```
-
-### 9.2 Conversational Chat Query
-- **Endpoint**: `POST /api/chat`
-- **Request Body**:
-  ```json
-  {
-    "query": "What are the communication protocols and I/O capacity of the DeltaV FB3000 RTU?",
-    "history": [
-      {"role": "user", "content": "Hello"},
-      {"role": "assistant", "content": "How can I assist you with Emerson products?"}
-    ],
-    "top_k": 6
-  }
-  ```
-- **Response Body**:
-  ```json
-  {
-    "query": "What are the communication protocols and I/O capacity of the DeltaV FB3000 RTU?",
-    "answer": "The DeltaV FB3000 RTU supports DNP3 (with Secure Authentication SAV5), Modbus RTU/TCP, and HART-IP...",
-    "sources": [
-      "DeltaV FB3000 Remote Terminal Unit Data Sheet (D301804X012)"
-    ],
-    "source_details": [
-      {
-        "title": "DeltaV™ FB3000 Remote Terminal Unit (RTU) Product Data Sheet",
-        "doc_id": "D301804X012",
-        "url": "/knowledge_base/energy_transportation_solutions/deltav_fb3000_rtu/brochures_and_datasheets/D301804X012.pdf",
-        "badge": "Specification",
-        "domain": "Energy Transportation Solutions"
-      }
-    ],
-    "active_product": "DeltaV FB3000 RTU",
-    "confidence": 0.92,
-    "domain": "Energy Transportation Solutions",
-    "is_guardrail": false
-  }
-  ```
-
-### 9.3 Featured Product Directory
-- **Endpoint**: `GET /api/featured-products`
-- **Description**: Returns quick-start inquiry cards and suggested engineering prompts for prominent Emerson products.
-
----
-
-## 10. Installation and Quick Start Guide
-
-### 10.1 Prerequisites
-- **Python**: Version 3.10, 3.11, 3.12, or 3.14.
-- **Operating System**: Windows 10/11, Windows Server 2019/2022, or Linux (Ubuntu 22.04 LTS / RHEL 9).
-- **Gemini API Key**: Available without charge from [Google AI Studio](https://aistudio.google.com/).
-
-### 10.2 Installation Steps
+### 2.2 Step-by-Step Installation
 
 1. **Clone the Repository**:
    ```bash
@@ -301,115 +67,471 @@ The FastAPI application (`server.py`) provides clean, documented REST endpoints.
    cd EsiGen
    ```
 
-2. **Create and Activate Virtual Environment**:
+2. **Create and Activate a Virtual Environment**:
    ```bash
-   # On Windows (PowerShell / Command Prompt):
+   # Windows (PowerShell)
    python -m venv venv
-   .\venv\Scripts\activate
+   .\venv\Scripts\Activate.ps1
 
-   # On Linux / macOS:
+   # Windows (Command Prompt)
+   python -m venv venv
+   venv\Scripts\activate.bat
+
+   # Linux / macOS
    python3 -m venv venv
    source venv/bin/activate
    ```
 
-3. **Install Dependencies**:
+3. **Install Pinned Dependencies**:
    ```bash
    pip install --upgrade pip
    pip install -r requirements.txt
    ```
 
 4. **Configure Environment Variables**:
-   Copy the example environment configuration:
+   Create a `.env` file in the project root:
    ```bash
    cp .env.example .env
    ```
-   Edit `.env` to include your Google Gemini API key:
+   Populate `.env` with your API key:
    ```ini
-   GEMINI_API_KEY=AIzaSy...your_actual_key_here
-   # Optional: Add secondary keys for automatic key rotation
+   # Primary API key for Gemini models
+   GEMINI_API_KEY=AIzaSy...your_gemini_api_key_here
+
+   # Optional: Secondary keys for automated round-robin rotation on HTTP 429 quota exhaustion
    GEMINI_API_KEY_1=AIzaSy...secondary_key_1
    GEMINI_API_KEY_2=AIzaSy...secondary_key_2
    ```
 
-5. **Start the Application**:
-   - **Method A: Windows Launcher (Single Click)**:
-     Double-click `Start_Emerson_Agent.bat`.
-   - **Method B: Manual Terminal Execution**:
-     ```bash
-     python -m uvicorn server:app --host 127.0.0.1 --port 8000
-     ```
+5. **Start the Development Server**:
+   ```bash
+   # Standard production mode
+   python -m uvicorn server:app --host 127.0.0.1 --port 8000
 
-6. **Access the Workstation**:
-   Open a web browser and navigate to:
+   # Developer mode with live reload
+   uvicorn server:app --host 127.0.0.1 --port 8000 --reload
    ```
-   http://127.0.0.1:8000
+
+6. **Verify Server Health**:
+   Open a browser or terminal:
+   ```bash
+   curl http://127.0.0.1:8000/api/health
    ```
+   Expected response:
+   ```json
+   {
+     "status": "online",
+     "agent_ready": true,
+     "indexed_chunks": 2025,
+     "domains": [
+       "Midstream Software Solutions",
+       "Energy Transportation Solutions"
+     ]
+   }
+   ```
+   Navigate to `http://localhost:8000` to interact with the workstation.
 
 ---
 
-## 11. Automated Verification and Test Suite
+## 3. End-to-End System Architecture
 
-The repository includes a dedicated test harness (`test_suite.py`) that systematically validates vector retrieval accuracy, conversational memory, pronoun resolution, and guardrail enforcement.
+The following diagram details the interaction sequence across the client, API layer, agent orchestration, vector storage, and foundation models:
 
-Execute the test suite from the project root:
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Engineer / User
+    participant UI as Browser (app.js)
+    participant Server as FastAPI (server.py)
+    participant Agent as EmersonProductAgent (agent.py)
+    participant Chroma as ChromaDB ("emerson_product_catalog")
+    participant Gemini as Google Gemini API (Key Pool)
 
+    User->>UI: Types query (e.g., "What I/O boards does FB3000 support?")
+    UI->>Server: POST /api/chat { query, history, top_k: 6 }
+    Server->>Agent: answer_query_detailed(query, history, top_k)
+    
+    rect rgb(240, 248, 255)
+        note over Agent: Stage 1: Pre-processing & Memory Resolution
+        Agent->>Agent: normalize_query(query) [Spellcheck / Typo fix]
+        Agent->>Agent: is_followup_query(query) [Inspects history N-1, N-2...]
+        Agent->>Agent: Resolve active product context (e.g., "DeltaV FB3000 RTU")
+    end
+
+    rect rgb(255, 250, 240)
+        note over Agent, Chroma: Stage 2: Dense Retrieval & Hybrid Boost
+        Agent->>Gemini: embed_query(query) via gemini-embedding-2 (3072-dim)
+        Gemini-->>Agent: Query vector q
+        Agent->>Chroma: collection.query(query_embeddings=[q], n_results=6)
+        Chroma-->>Agent: Top candidate chunks + metadata + cosine distances
+        Agent->>Agent: Calculate similarity scores: sim = 1.0 - distance
+        Agent->>Agent: Hybrid scan over in-memory index for product suite boost
+    end
+
+    rect rgb(245, 255, 245)
+        note over Agent, Gemini: Stage 3: Guardrail Check & LLM Synthesis
+        alt max(sim) < 0.58 (Out of Scope)
+            Agent-->>Server: Return Guardrail Notice (No LLM invocation)
+        else max(sim) >= 0.58 (Verified Domain)
+            Agent->>Agent: resolve_canonical_doc_title() [Map D301... IDs]
+            Agent->>Agent: Construct system prompt with retrieved context
+            Agent->>Gemini: generate_content(prompt)
+            Gemini-->>Agent: Raw response text
+            Agent->>Agent: clean_llm_response() [Strip <thought> introspection traces]
+            Agent-->>Server: { answer, sources, source_details, active_product, confidence }
+        end
+    end
+
+    Server-->>UI: 200 OK JSON payload
+    UI->>UI: Append answer to center chat stream
+    UI->>UI: Append new inquiry block to right-side "Brochures & Docs" scroller
+    UI-->>User: Displays verified answer + official PDF cards + schematics
+```
+
+---
+
+## 4. Agentic Brain and Retrieval Pipeline Deep Dive
+
+All core AI intelligence resides in `agent.py` under the `EmersonProductAgent` class.
+
+### 4.1 Query Normalization (`normalize_query`)
+Field engineers often submit queries with typos or domain abbreviations. The normalizer uses regex patterns before vectorization:
+- `"stream trap"` / `"stream traps"` -> corrected to `"steam trap"`
+- `"flowboss"` -> corrected to `"FloBoss"`
+- Strips excess whitespace and trailing escape characters.
+
+### 4.2 Reverse-Chronological Conversational Memory (`is_followup_query`)
+When an engineer asks *"what are its protocols?"* after discussing the FloBoss S600+, naive RAG fails because the prompt has no product entity.
+The agent addresses this through a multi-turn state machine:
+1. Detects relative pronouns (`it`, `its`, `they`, `them`, `this`, `that`) or continuation phrases (`tell me more`, `more details`, `what about`).
+2. Scans `history` in **reverse-chronological order** (inspecting Turn $N-1$ first, then $N-2$, etc.).
+3. Matches the prior assistant and user messages against `KNOWN_PRODUCTS` (a tuple of 16 Emerson product suites).
+4. Locks the active product entity and prefixes the query representation for vector retrieval:
+   $$\mathbf{q}_{\text{effective}} = \text{embed}(\text{active\_product} + \text{" "} + \text{query})$$
+
+### 4.3 Vector Distance and Cosine Metric
+The persistent vector store (`emerson_vector_db/`) uses ChromaDB's HNSW index with cosine space:
+- Distance returned by ChromaDB: $d \in [0, 2]$
+- Transformed similarity metric:
+  $$\text{sim}(\mathbf{q}, \mathbf{d}) = 1.0 - d$$
+- Threshold condition: If $\max(\text{sim}) < 0.58$, the query is rejected by the guardrail filter.
+
+### 4.4 Canonical Document Title Resolution (`resolve_canonical_doc_title`)
+Raw chunk metadata often contains file paths or incomplete titles (e.g., `D351555X012.pdf`). The agent passes all retrieved chunk metadata through a canonical dictionary mapping Emerson document part numbers to their formal titles:
+- `D351555X012` -> `DeltaV™ PipelineStudio™ Software Data Sheet (D351555X012)`
+- `D301804X012` -> `DeltaV™ FB3000 Remote Terminal Unit (RTU) Product Data Sheet (D301804X012)`
+- `D301649X012` -> `FloBoss™ S600+ Flow Computer Product Bulletin (D301649X012)`
+- Deduplicates identical documents across retrieved chunks to ensure the user receives clean, non-repetitive citations.
+
+### 4.5 Anti-Introspection Response Filter (`clean_llm_response`)
+Modern reasoning models (such as Gemini 2.5 Flash / Gemini Thinking) sometimes leak internal scratchpad tokens into output streams. `clean_llm_response` scrubs:
+- `<thought>...</thought>` blocks via multi-line regex.
+- Standalone lines where the model evaluates documents out loud (`wait`, `let me analyze`, `looking at doc 2`).
+- Preserves genuine technical lists, parameter tables, and Markdown formatting intact.
+
+### 4.6 Multi-Key Quota Resilience
+The agent maintains an active pool of API keys configured in `.env`. If a call fails with `HTTP 429 Too Many Requests` or quota exhaustion:
+1. The error is caught in the execution loop.
+2. `rotate_key()` advances the pointer: `current_key_idx = (current_key_idx + 1) % len(API_KEYS)`.
+3. The query is re-attempted with exponential backoff up to 3 retries before returning a graceful degradation message.
+
+---
+
+## 5. Data Ingestion and Vector Database Pipeline
+
+The vector database is built using `build_vector_db.py` (or `ingest_pipeline.py` + `embed_and_index_pipeline.py`).
+
+### 5.1 Directory Layout for Ingestion Sources
+```
+emerson_products_knowledge_base/
+|-- catalog.json
+|-- energy_transportation_solutions/
+|   |-- deltav_fb3000_rtu/
+|   |   |-- brochures_and_datasheets/
+|   |   |   +-- D301804X012.pdf
+|   |   +-- specification_overview.md
+|   |-- floboss_s600_plus/
+|   +-- openenterprise_scada/
++-- midstream_software_solutions/
+    |-- deltav_pipelinemanager/
+    |-- deltav_pipelinestudio/
+    +-- deltav_terminalmanager/
+```
+
+### 5.2 Chunking Strategy and Parameters
+- **Window Size**: 1,200 characters.
+- **Overlap**: 200 characters of contiguous sliding text.
+- **Section Boundary Preservation**: Header lines (`#`, `##`, `###`) are tracked to populate the `section` metadata attribute.
+- **Total Indexed Chunks**: **2,025 chunks** stored in `emerson_vector_db/chroma.sqlite3`.
+
+### 5.3 How to Add New Documents or Products
+To expand the knowledge base with a new Emerson product:
+
+1. **Add Files**:
+   Create a folder under `emerson_products_knowledge_base/<domain>/<new_product>/` with:
+   - `specification_overview.md` (Structured technical specs)
+   - `brochures_and_datasheets/<DOC_ID>.pdf` (Official Emerson data sheets)
+
+2. **Update Catalog**:
+   Add an entry into `emerson_products_knowledge_base/catalog.json` with `product_id`, `product_name`, `domain`, and `doc_id`.
+
+3. **Register Product Aliases**:
+   In `agent.py`, append the product to `KNOWN_PRODUCTS`:
+   ```python
+   ("New Product Name", ["alias1", "alias2", "model_number"])
+   ```
+
+4. **Rebuild the Vector Store**:
+   Execute the build script:
+   ```bash
+   python build_vector_db.py
+   ```
+   *Note*: The build script checks `embeddings_cache.json`. Previously computed embeddings are reloaded instantly from cache without consuming API quota.
+
+---
+
+## 6. Front-End Workstation Architecture
+
+The front end is located in `static/` and requires no node modules or build compilers.
+
+### 6.1 Three-Panel Layout Breakdown
+1. **Left Sidebar (`#sidebar`)**:
+   - Inquiry history list with session switching.
+   - Quick inquiry buttons for prominent products.
+   - Domain catalog navigation tabs.
+2. **Center Viewport (`#main-chat`)**:
+   - Streaming conversational bubble stream.
+   - Interactive prompt input bar with keyboard shortcuts (Enter to send, Shift+Enter for multiline).
+   - Guardrail and confidence badges.
+3. **Right Sidebar (`#media-panel` / "Brochures & Docs")**:
+   - **Continuous Scroller Feed**: Each user query appends a new turn card (`Inquiry #1`, `Inquiry #2`, etc.) rather than overwriting past turns. Users can scroll through all previous inquiries to review earlier schematics or document downloads.
+   - **Collapsible Source Drawer**: The primary most relevant specification sheet is shown expanded; supplementary citations are grouped under a toggleable `▾ View X more sources` drawer.
+   - **High-Resolution Schematics**: Dynamically displays hardware controllers (FB3000 RTU backplane, FloBoss S600+ metering rack) and software topology diagrams.
+
+### 6.2 Client-Side State Management (`static/app.js`)
+- `conversationHistory`: Array of `{ role: "user" | "assistant", content: string }` passed with every `/api/chat` request to maintain conversational context.
+- `inquiryCount`: Incremental counter tracking independent turns in the right-side scroller feed.
+- `localStorage`: Persists conversation sessions across browser refreshes.
+
+---
+
+## 7. REST API Reference
+
+### 7.1 Health Check
+```http
+GET /api/health
+```
+**Response (200 OK)**:
+```json
+{
+  "status": "online",
+  "agent_ready": true,
+  "indexed_chunks": 2025,
+  "domains": [
+    "Midstream Software Solutions",
+    "Energy Transportation Solutions"
+  ]
+}
+```
+
+---
+
+### 7.2 Conversational Chat
+```http
+POST /api/chat
+Content-Type: application/json
+```
+
+**Request Body**:
+```json
+{
+  "query": "What are the communication protocols and I/O capacity of the DeltaV FB3000 RTU?",
+  "history": [
+    { "role": "user", "content": "Tell me about FB3000." },
+    { "role": "assistant", "content": "The DeltaV FB3000 RTU is a high-density RTU controller..." }
+  ],
+  "top_k": 6
+}
+```
+
+**cURL Example**:
+```bash
+curl -X POST "http://127.0.0.1:8000/api/chat" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "query": "What are the communication protocols and I/O capacity of the DeltaV FB3000 RTU?",
+       "history": [],
+       "top_k": 6
+     }'
+```
+
+**Response (200 OK)**:
+```json
+{
+  "query": "What are the communication protocols and I/O capacity of the DeltaV FB3000 RTU?",
+  "answer": "The DeltaV FB3000 RTU supports up to 36 meter runs and accommodates modular I/O chassis...\n\nKey protocols include:\n- DNP3 with Secure Authentication SAV5\n- Modbus RTU and Modbus TCP\n- HART-IP for remote smart instrument pass-through\n\nEnvironmental specs: -40 °C to +75 °C operating range.",
+  "sources": [
+    "DeltaV™ FB3000 Remote Terminal Unit (RTU) Product Data Sheet (D301804X012)"
+  ],
+  "source_details": [
+    {
+      "title": "DeltaV™ FB3000 Remote Terminal Unit (RTU) Product Data Sheet",
+      "doc_id": "D301804X012",
+      "url": "/knowledge_base/energy_transportation_solutions/deltav_fb3000_rtu/brochures_and_datasheets/D301804X012.pdf",
+      "badge": "Specification",
+      "domain": "Energy Transportation Solutions"
+    }
+  ],
+  "active_product": "DeltaV FB3000 RTU",
+  "confidence": 0.94,
+  "domain": "Energy Transportation Solutions",
+  "is_guardrail": false
+}
+```
+
+---
+
+### 7.3 Featured Products
+```http
+GET /api/featured-products
+```
+**Response (200 OK)**:
+Returns a JSON array of curated quick-start product cards with pre-filled engineering inquiries.
+
+---
+
+## 8. Testing and Verification Framework
+
+The automated verification suite resides in `test_suite.py`. It runs without external network dependencies beyond the configured model endpoint.
+
+### 8.1 Running the Test Suite
 ```bash
 python test_suite.py
 ```
 
-### Verification Test Matrix
+### 8.2 Test Suite Execution Details
 
-| Test ID | Test Category | Validation Target | Expected Output | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **TEST-1** | Hardware Specs | DeltaV FB3000 RTU specifications, I/O count, and DNP3 SAV5 cybersecurity | Verified citations of D301804X012, no hallucinated pinouts | Pass |
-| **TEST-2** | Software RTTM | DeltaV PipelineManager analytical leak detection algorithms | Verified citations of RTTM, transient modeling, rupture detection | Pass |
-| **TEST-3** | Pipeline Simulation | PipelineStudio hydraulic transient modeling capabilities | Multi-phase flow equations, compressor stations, H2/CO2 modeling | Pass |
-| **TEST-4** | Guardrail Enforcement | Out-of-scope query (e.g. general baking recipe) | Structured Guardrail Notice; zero speculative generation | Pass |
-| **TEST-5** | Anti-Hallucination | Query for fictitious hardware (e.g. quantum encryption on FloBoss S600+) | Explicit statement that verified docs do not specify feature | Pass |
-| **TEST-6** | Contextual Memory | Relative follow-up inquiry ("tell me more") following S600+ introduction | Deeper specification retrieval (Config600, custody standards) | Pass |
+```
+================================================================================
+EMERSON AUTOMATION SOLUTIONS - AGENT VERIFICATION & TEST SUITE
+================================================================================
+
+[Agent Ready] Connected to ChromaDB. Total indexed chunks: 2025
+Building in-memory product index...
+Product index ready with 2025 chunks.
+
+Running TEST-1: Hardware Technical Specs (DeltaV FB3000 RTU) ...
+   -> PASS (Found: FB3000, controller, I/O, DNP3, firmware)
+
+Running TEST-2: Software Algorithms (DeltaV PipelineManager Leak Detection) ...
+   -> PASS (Found: PipelineManager, RTTM, transient, leak)
+
+Running TEST-3: Pipeline Simulation (PipelineStudio Hydraulic Simulator) ...
+   -> PASS (Found: PipelineStudio, hydraulic, simulation, transient)
+
+Running TEST-4: Guardrail Filter: Out-of-Scope Query ...
+   -> PASS (Correctly triggered Guardrail Notice)
+
+Running TEST-5: Anti-Hallucination: Fictitious Specifications ...
+   -> PASS (Model correctly declined unverified quantum encryption feature)
+
+Running TEST-6: Conversational Follow-up: 'tell me more' ...
+   -> PASS (Found: S600, flow, custody)
+
+================================================================================
+ALL 6 TESTS PASSED SUCCESSFULLY!
+================================================================================
+```
+
+### 8.3 How to Add New Automated Tests
+In `test_suite.py`, append new test objects to the `test_cases` list:
+```python
+{
+    "id": "TEST-7",
+    "name": "Gas Chromatograph Energy Billing Analysis",
+    "query": "What are the analytical capabilities of Rosemount 370XA Gas Chromatograph?",
+    "expected_keywords": ["370XA", "C6+", "heating value", "chromatograph"],
+    "expect_guardrail": False
+}
+```
 
 ---
 
-## 12. Repository Directory Structure
+## 9. Microsoft Azure Enterprise Migration Blueprint
+
+Because Emerson operates primarily on Microsoft enterprise infrastructure, EsiGen was engineered with an explicit 1:1 migration path to the Azure Cloud and Microsoft 365 stack.
+
+```mermaid
+flowchart LR
+    subgraph CurrentImplementation["Current Demonstration Stack"]
+        G_EMB["Gemini Embedding 2<br/>(3072-dim)"]
+        G_LLM["Gemini 2.5 Flash"]
+        CHROMA["ChromaDB Local<br/>(HNSW Cosine)"]
+        FASTAPI["FastAPI / Python 3.11"]
+        WEBUI["Vanilla JS Web UI"]
+    end
+
+    subgraph AzureEnterprise["Microsoft Azure Production Stack"]
+        AZ_EMB["Azure OpenAI<br/>text-embedding-3-large (3072-dim)"]
+        AZ_LLM["Azure OpenAI<br/>GPT-4o / GPT-4o-mini"]
+        AZ_SEARCH["Azure AI Search<br/>(Hybrid Vector + Semantic Ranker)"]
+        AZ_APP["Azure Container Apps /<br/>Azure App Service"]
+        AZ_CLIENT["Microsoft Teams Bot /<br/>DeltaV Live HMI Embedded WebView2"]
+    end
+
+    G_EMB -->|"Direct 1:1 Swap"| AZ_EMB
+    G_LLM -->|"API Contract Swap"| AZ_LLM
+    CHROMA -->|"Index Migration"| AZ_SEARCH
+    FASTAPI -->|"Containerize (Docker)"| AZ_APP
+    WEBUI -->|"Embed via Teams / WebView2"| AZ_CLIENT
+```
+
+### Component Substitution Details
+- **Vector Search**: ChromaDB is replaced with **Azure AI Search** (`Standard tier`), combining dense HNSW vector search with Azure's BM25 lexical engine and cross-attentional Semantic Ranker.
+- **Model Inference**: Gemini API calls in `agent.py` swap directly to `azure-identity` and `openai.AzureOpenAI`.
+- **Identity & Security**: API keys stored in `.env` are replaced with **Microsoft Entra ID (Azure AD Managed Identities)** and secrets stored in **Azure Key Vault**.
+- **Enterprise Client**: The Web UI can be embedded directly into **DeltaV Live HMI** operator consoles via Microsoft WebView2 controls or published as an enterprise **Microsoft Teams Bot** via Bot Framework SDK.
+
+For complete Azure ARM templates, Bicep definitions, and Semantic Kernel code samples, refer to:
+- [`MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md`](file:///c:/Users/saiva/Downloads/EsiGen/MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md)
+- [`STEP_BY_STEP_BUILD_GUIDE_AND_MICROSOFT_IMPLEMENTATION.md`](file:///c:/Users/saiva/Downloads/EsiGen/STEP_BY_STEP_BUILD_GUIDE_AND_MICROSOFT_IMPLEMENTATION.md)
+
+---
+
+## 10. Repository Codebase Map
 
 ```
 EsiGen/
 |-- .env.example                                      # Environment variables template
-|-- .gitignore                                         # Git ignore rules (excludes .env, binary PDFs, caches)
-|-- README.md                                          # Comprehensive project technical documentation
-|-- requirements.txt                                   # Pinned Python package dependencies
+|-- .gitignore                                         # Git ignore configuration
+|-- README.md                                          # Developer Architecture and Implementation Guide
+|-- requirements.txt                                   # Python dependencies list
 |-- Start_Emerson_Agent.bat                            # Windows one-click batch launcher
 |
-|-- server.py                                          # FastAPI REST application and static asset server
-|-- agent.py                                           # Core RAG brain, vector retrieval, and guardrail filters
-|-- test_suite.py                                      # Automated verification test suite
+|-- server.py                                          # FastAPI application entrypoint & static routes
+|-- agent.py                                           # RAG brain, vector retrieval, intent & guardrails
+|-- test_suite.py                                      # 6-step automated test suite
 |
 |-- build_vector_db.py                                 # Vector database build script
-|-- ingest_pipeline.py                                 # Document ingestion, parsing, and cleaning pipeline
-|-- embed_and_index_pipeline.py                        # Batch embedding and vector indexing pipeline
+|-- ingest_pipeline.py                                 # Document ingestion & extraction pipeline
+|-- embed_and_index_pipeline.py                        # Batch embedding & ChromaDB indexing pipeline
 |
-|-- emerson_vector_db/                                 # Persistent ChromaDB vector database directory
-|   |-- chroma.sqlite3                                 # SQLite metadata and document registry
-|   +-- [uuid]/                                        # Binary HNSW vector graph and index files
+|-- emerson_vector_db/                                 # Persistent ChromaDB vector database
+|   |-- chroma.sqlite3                                 # SQLite metadata index
+|   +-- [uuid]/                                        # HNSW binary vector graphs
 |
-|-- emerson_products_knowledge_base/                   # Primary knowledge repository
-|   |-- catalog.json                                   # Master catalog manifest of verified publications
-|   |-- energy_transportation_solutions/               # FB3000, FloBoss S600+, OpenEnterprise, GC data sheets
-|   +-- midstream_software_solutions/                  # PipelineManager, PipelineStudio, TerminalManager data sheets
+|-- emerson_products_knowledge_base/                   # Curated technical knowledge repository
+|   |-- catalog.json                                   # Master catalog manifest
+|   |-- energy_transportation_solutions/               # FB3000, S600+, SCADA, GC documentation
+|   +-- midstream_software_solutions/                  # PipelineManager, PipelineStudio documentation
 |
-|-- data/                                              # Ingestion staging data
-|   +-- emerson_midstream/
-|       |-- downloaded_pdfs/                           # 17+ official Emerson technical publications
-|       |-- markdown_pages/                            # Structured Markdown specification sheets
-|       +-- chunks.jsonl                               # Exported chunks with metadata payload
+|-- static/                                            # Front-end workstation client
+|   |-- index.html                                     # 3-panel Copilot web layout
+|   |-- style.css                                      # Emerson corporate stylesheet
+|   |-- app.js                                         # Client state, scroller feed & history manager
+|   +-- images/                                        # Emerson corporate logos & product schematics
 |
-|-- static/                                            # Front-end workstation assets
-|   |-- index.html                                     # 3-panel Copilot workstation UI
-|   |-- style.css                                      # Emerson corporate visual stylesheet
-|   |-- app.js                                         # Client state, streaming reader, and scroller feed
-|   +-- images/                                        # Emerson corporate logos and product schematics
-|
-+-- Technical Documentation / Mentor Reports:
++-- Documentation & Mentor Reports:
     |-- INTERNSHIP_PROJECT_REPORT.md                   # Formal Internship Project Report
     |-- FULL_PROJECT_ARCHITECTURE.md                   # End-to-end System Architecture & Sequence Diagrams
     |-- MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md # Microsoft Cloud & AI Blueprint
@@ -418,25 +540,19 @@ EsiGen/
 
 ---
 
-## 13. Technical Documentation and Deliverables Index
+## 11. Development Guidelines and Contributing
 
-In addition to this README, four exhaustive engineering reports have been prepared for Emerson leadership and technical mentors:
+### 11.1 Code Conventions
+- Follow **PEP 8** style guidelines for all Python code.
+- Always include type hints on FastAPI request/response models.
+- Avoid introducing external front-end compilation steps (keep JavaScript vanilla ES2022 to preserve immediate local workstation launchability).
 
-1. **[Internship Project Report](INTERNSHIP_PROJECT_REPORT.md)**  
-   *Scope*: Executive summary, problem definition, methodology, knowledge base catalog metrics, operational results, and key findings from the internship at Emerson Automation Solutions (Hyderabad).
-
-2. **[Full Project Architecture & System Design](FULL_PROJECT_ARCHITECTURE.md)**  
-   *Scope*: In-depth technical specification (Document Reference: `ESI-GEN-SYSARCH-2026`), component interaction sequence diagrams, chunking mathematical properties, guardrail decision trees, and performance benchmarks.
-
-3. **[Microsoft Enterprise Architecture and Alternatives](MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md)**  
-   *Scope*: Production enterprise deployment blueprint mapping every model, vector store, and API to the Microsoft ecosystem (Azure OpenAI, Azure AI Search, Semantic Kernel, Azure Container Apps, Microsoft Teams, and DeltaV Live HMI).
-
-4. **[Step-by-Step Build Guide and Microsoft Implementation](STEP_BY_STEP_BUILD_GUIDE_AND_MICROSOFT_IMPLEMENTATION.md)**  
-   *Scope*: Exhaustive engineering recipe detailing how EsiGen was constructed from scratch, accompanied by concrete Python code samples for deploying the Azure OpenAI and Azure AI Search implementation.
+### 11.2 Git Workflow
+- Branch naming convention: `feat/<feature-name>`, `fix/<bug-name>`, or `docs/<doc-update>`.
+- Commit message format: Follow Conventional Commits (e.g., `feat: ...`, `fix: ...`, `docs: ...`, `refactor: ...`).
+- Never commit `.env` or files containing live API credentials (enforced by `.gitignore`).
 
 ---
 
-## 14. Compliance, Intellectual Property, and License
-
-- **Ownership and Copyright**: Developed as an engineering research and product intelligence workstation for **Emerson Automation Solutions**. All referenced product names, trademarks, schematics, and data sheets (including DeltaV, FloBoss, PipelineManager, PipelineStudio, TerminalManager, OpenEnterprise, and Rosemount) are proprietary intellectual property of Emerson Electric Co.
-- **License**: Internal technical engineering exploration. Not for external commercial distribution without explicit authorization from Emerson Automation Solutions.
+## License and Confidentiality
+Developed for internal technical evaluation and engineering acceleration at **Emerson Automation Solutions**. All referenced product trademarks, logos, schematics, and brochures are the intellectual property of Emerson Electric Co.
