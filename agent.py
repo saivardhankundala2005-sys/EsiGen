@@ -10,9 +10,24 @@ import urllib.error
 from dotenv import load_dotenv
 import chromadb
 
-load_dotenv()
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-# Multi-key setup
+# Provider settings ("azure" or "gemini" / "cosmos" or "chroma")
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+VECTOR_STORE = os.getenv("VECTOR_STORE", "chroma").strip().lower()
+
+# Microsoft Foundry (Azure AI Foundry) settings
+AZURE_FOUNDRY_ENDPOINT = os.getenv("AZURE_FOUNDRY_ENDPOINT", "").strip()
+AZURE_FOUNDRY_API_KEY = os.getenv("AZURE_FOUNDRY_API_KEY", "").strip()
+AZURE_FOUNDRY_DEPLOYMENT = os.getenv("AZURE_FOUNDRY_DEPLOYMENT", "gpt-oss-120b").strip()
+
+# Azure Cosmos DB settings
+COSMOS_ENDPOINT = os.getenv("COSMOS_ENDPOINT", "").strip()
+COSMOS_KEY = os.getenv("COSMOS_KEY", "").strip()
+COSMOS_DATABASE = os.getenv("COSMOS_DATABASE", "esigen_db").strip()
+COSMOS_CONTAINER = os.getenv("COSMOS_CONTAINER", "emerson_chunks").strip()
+
+# Multi-key Gemini setup (used for 3072-dim embeddings and optional LLM fallback)
 raw_keys = [
     os.getenv("GEMINI_API_KEY_1"),
     os.getenv("GEMINI_API_KEY_2"),
@@ -26,7 +41,7 @@ for k in raw_keys:
         seen.add(k.strip())
         API_KEYS.append(k.strip())
 
-if not API_KEYS:
+if not API_KEYS and LLM_PROVIDER != "azure":
     print("Error: No GEMINI API keys found in .env!")
     sys.exit(1)
 
@@ -118,7 +133,72 @@ def embed_query(query_text, retries=3):
             
     return None
 
+def generate_azure_foundry_response(prompt, retries=2):
+    if not AZURE_FOUNDRY_ENDPOINT or not AZURE_FOUNDRY_API_KEY:
+        return None
+
+    url = AZURE_FOUNDRY_ENDPOINT.rstrip("/") + "/chat/completions"
+    base_payload = {
+        "model": AZURE_FOUNDRY_DEPLOYMENT,
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "You are an authoritative Emerson Automation Solutions Senior Technical Specialist. "
+                    "Follow all grounding and anti-hallucination constraints strictly and output only the final Markdown answer."
+                )
+            },
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.2,
+        "max_tokens": 4096,
+        "reasoning_effort": "low"
+    }
+
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(base_payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "api-key": AZURE_FOUNDRY_API_KEY
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, context=CTX, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                choices = data.get("choices", [])
+                if choices:
+                    content = (choices[0].get("message") or {}).get("content", "")
+                    cleaned = clean_llm_response(content)
+                    if cleaned:
+                        return cleaned
+        except urllib.error.HTTPError as e:
+            if e.code == 400 and "reasoning_effort" in base_payload:
+                base_payload.pop("reasoning_effort", None)
+                continue
+            print(f"[Azure Foundry Warning] HTTP {e.code}: {e.reason}")
+            if e.code in [429, 503]:
+                time.sleep(1.5)
+            else:
+                break
+        except Exception as e:
+            print(f"[Azure Foundry Warning] {e}")
+            time.sleep(1.0)
+
+    return None
+
+
 def generate_llm_response(prompt, retries=3):
+    if LLM_PROVIDER == "azure":
+        azure_ans = generate_azure_foundry_response(prompt)
+        if azure_ans:
+            return azure_ans
+        if not API_KEYS:
+            return "Error: Unable to generate response from Microsoft Foundry endpoint."
+        print("[Fallback] Microsoft Foundry unavailable, falling back to Gemini...")
+
     models_to_try = [PRIMARY_GEN_MODEL] + FALLBACK_GEN_MODELS
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -204,6 +284,44 @@ class EmersonProductAgent:
     ]
 
     def __init__(self):
+        self.llm_provider = LLM_PROVIDER
+        self.vector_store = VECTOR_STORE
+        self.chroma_client = None
+        self.collection = None
+        self.cosmos_container = None
+        self.indexed_items = []
+
+        if self.vector_store == "cosmos" and COSMOS_ENDPOINT and COSMOS_KEY:
+            try:
+                from azure.cosmos import CosmosClient
+                cosmos_client = CosmosClient(COSMOS_ENDPOINT, COSMOS_KEY)
+                db = cosmos_client.get_database_client(COSMOS_DATABASE)
+                self.cosmos_container = db.get_container_client(COSMOS_CONTAINER)
+                print(f"[Agent Ready] Connected to Azure Cosmos DB ({COSMOS_DATABASE}.{COSMOS_CONTAINER}). Loading product index...")
+                rows = list(self.cosmos_container.query_items(
+                    query="SELECT c.id, c.text, c.metadata FROM c",
+                    enable_cross_partition_query=True
+                ))
+                if rows:
+                    for row in rows:
+                        meta = row.get("metadata") or {}
+                        self.indexed_items.append({
+                            "id": row.get("id", ""),
+                            "metadata": meta,
+                            "text": row.get("text", ""),
+                            "search_str": (meta.get("title", "") + " " + meta.get("source_file", "")).lower()
+                        })
+                    self.chunk_count = len(self.indexed_items)
+                    print(f"Product index ready from Cosmos DB with {self.chunk_count} chunks.")
+                    return
+                print("[Cosmos DB Warning] Container returned 0 items. Falling back to local ChromaDB.")
+                self.vector_store = "chroma"
+                self.cosmos_container = None
+            except Exception as e:
+                print(f"[Cosmos DB Warning] Failed to initialize Cosmos DB ({e}). Falling back to local ChromaDB.")
+                self.vector_store = "chroma"
+                self.cosmos_container = None
+
         if not os.path.isdir(VECTOR_DB_DIR):
             raise RuntimeError(f"Vector DB directory not found at {VECTOR_DB_DIR}. Please run build_vector_db.py first!")
         
@@ -218,7 +336,6 @@ class EmersonProductAgent:
         # Build in-memory fast product index
         print("Building in-memory product index...")
         all_data = self.collection.get(include=["metadatas", "documents"])
-        self.indexed_items = []
         for id_, meta, doc in zip(all_data["ids"], all_data["metadatas"], all_data["documents"]):
             self.indexed_items.append({
                 "id": id_,
@@ -226,7 +343,11 @@ class EmersonProductAgent:
                 "text": doc,
                 "search_str": (meta.get("title", "") + " " + meta.get("source_file", "")).lower()
             })
-        print(f"Product index ready with {len(self.indexed_items)} chunks.")
+        self.chunk_count = len(self.indexed_items)
+        print(f"Product index ready with {self.chunk_count} chunks.")
+
+    def get_chunk_count(self):
+        return self.chunk_count
 
     def normalize_query(self, query):
         """Fix common typographical errors or misspellings in technical inquiries."""
@@ -384,29 +505,58 @@ class EmersonProductAgent:
     def retrieve_context(self, search_query, top_k=6, active_product=None):
         q_vec = embed_query(search_query)
         
-        # 1. Semantic search via ChromaDB vector similarity
+        # 1. Semantic search via configured vector store (Azure Cosmos DB or local ChromaDB)
         retrieved_semantic = []
         if q_vec:
-            results = self.collection.query(
-                query_embeddings=[q_vec],
-                n_results=top_k * 2,
-                include=["documents", "metadatas", "distances"]
-            )
-            if results and "documents" in results and results["documents"]:
-                docs = results["documents"][0]
-                metas = results["metadatas"][0]
-                dists = results["distances"][0] if "distances" in results else [0.0] * len(docs)
-                for d, m, dist in zip(docs, metas, dists):
-                    # Filter out energy_solutions chunks (focusing solely on Midstream and Energy Transportation)
-                    src_file = (m.get("source_file", "") or "").lower()
-                    cat = (m.get("category", "") or "").lower()
-                    if "energy_solutions" in src_file or "energy_solutions" in cat:
-                        continue
-                    retrieved_semantic.append({
-                        "text": d,
-                        "metadata": m,
-                        "similarity": round(1.0 - dist, 4) if dist is not None else 1.0
-                    })
+            if self.vector_store == "cosmos" and self.cosmos_container is not None:
+                try:
+                    top_n = int(top_k * 2)
+                    cosmos_query = (
+                        f"SELECT TOP {top_n} c.id, c.text, c.metadata, "
+                        "VectorDistance(c.embedding, @vec) AS similarity "
+                        "FROM c ORDER BY VectorDistance(c.embedding, @vec)"
+                    )
+                    rows = list(self.cosmos_container.query_items(
+                        query=cosmos_query,
+                        parameters=[{"name": "@vec", "value": [float(x) for x in q_vec]}],
+                        enable_cross_partition_query=True
+                    ))
+                    for row in rows:
+                        m = row.get("metadata") or {}
+                        src_file = (m.get("source_file", "") or "").lower()
+                        cat = (m.get("category", "") or "").lower()
+                        if "energy_solutions" in src_file or "energy_solutions" in cat:
+                            continue
+                        sim_val = row.get("similarity")
+                        retrieved_semantic.append({
+                            "id": row.get("id"),
+                            "text": row.get("text", ""),
+                            "metadata": m,
+                            "similarity": round(float(sim_val), 4) if sim_val is not None else 1.0
+                        })
+                except Exception as e:
+                    print(f"[Cosmos DB Search Warning] {e}")
+            elif self.collection is not None:
+                results = self.collection.query(
+                    query_embeddings=[q_vec],
+                    n_results=top_k * 2,
+                    include=["documents", "metadatas", "distances"]
+                )
+                if results and "documents" in results and results["documents"]:
+                    docs = results["documents"][0]
+                    metas = results["metadatas"][0]
+                    dists = results["distances"][0] if "distances" in results else [0.0] * len(docs)
+                    for d, m, dist in zip(docs, metas, dists):
+                        # Filter out energy_solutions chunks (focusing solely on Midstream and Energy Transportation)
+                        src_file = (m.get("source_file", "") or "").lower()
+                        cat = (m.get("category", "") or "").lower()
+                        if "energy_solutions" in src_file or "energy_solutions" in cat:
+                            continue
+                        retrieved_semantic.append({
+                            "text": d,
+                            "metadata": m,
+                            "similarity": round(1.0 - dist, 4) if dist is not None else 1.0
+                        })
 
         # 2. Targeted Exact-Product Matching
         query_text = (search_query + " " + (active_product or "")).lower()
@@ -667,7 +817,7 @@ RETRIEVED OFFICIAL EMERSON TECHNICAL DOCUMENTATION:
 ================================================================================
 RESPONSE:
 """
-        print("Synthesizing intelligent response with Gemini LLM under strict Emerson guardrails...")
+        print(f"Synthesizing intelligent response with {self.llm_provider.upper()} LLM under strict Emerson guardrails...")
         response_text = generate_llm_response(prompt)
         
         return {

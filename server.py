@@ -28,10 +28,15 @@ class QueryRequest(BaseModel):
 
 @app.get("/api/health")
 def health():
+    indexed_chunks = 0
+    if agent:
+        indexed_chunks = agent.get_chunk_count() if hasattr(agent, "get_chunk_count") else (agent.collection.count() if getattr(agent, "collection", None) else len(getattr(agent, "indexed_items", [])))
     return {
         "status": "online",
         "agent_ready": agent is not None,
-        "indexed_chunks": agent.collection.count() if agent else 0,
+        "indexed_chunks": indexed_chunks,
+        "llm_provider": getattr(agent, "llm_provider", "gemini") if agent else None,
+        "vector_store": getattr(agent, "vector_store", "chroma") if agent else None,
         "domains": [
             "Midstream Software Solutions",
             "Energy Transportation Solutions"
