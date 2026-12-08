@@ -14,12 +14,14 @@ load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 # Provider settings ("azure" or "gemini" / "cosmos" or "chroma")
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+EMBED_PROVIDER = os.getenv("EMBED_PROVIDER", "gemini").strip().lower()
 VECTOR_STORE = os.getenv("VECTOR_STORE", "chroma").strip().lower()
 
 # Microsoft Foundry (Azure AI Foundry) settings
 AZURE_FOUNDRY_ENDPOINT = os.getenv("AZURE_FOUNDRY_ENDPOINT", "").strip()
 AZURE_FOUNDRY_API_KEY = os.getenv("AZURE_FOUNDRY_API_KEY", "").strip()
 AZURE_FOUNDRY_DEPLOYMENT = os.getenv("AZURE_FOUNDRY_DEPLOYMENT", "gpt-oss-120b").strip()
+AZURE_FOUNDRY_EMBED_DEPLOYMENT = os.getenv("AZURE_FOUNDRY_EMBED_DEPLOYMENT", "text-embedding-3-large").strip()
 
 # Azure Cosmos DB settings
 COSMOS_ENDPOINT = os.getenv("COSMOS_ENDPOINT", "").strip()
@@ -27,7 +29,7 @@ COSMOS_KEY = os.getenv("COSMOS_KEY", "").strip()
 COSMOS_DATABASE = os.getenv("COSMOS_DATABASE", "esigen_db").strip()
 COSMOS_CONTAINER = os.getenv("COSMOS_CONTAINER", "emerson_chunks").strip()
 
-# Multi-key Gemini setup (used for 3072-dim embeddings and optional LLM fallback)
+# Multi-key Gemini setup (used for optional fallback)
 raw_keys = [
     os.getenv("GEMINI_API_KEY_1"),
     os.getenv("GEMINI_API_KEY_2"),
@@ -41,7 +43,7 @@ for k in raw_keys:
         seen.add(k.strip())
         API_KEYS.append(k.strip())
 
-if not API_KEYS and LLM_PROVIDER != "azure":
+if not API_KEYS and (LLM_PROVIDER != "azure" or EMBED_PROVIDER != "azure"):
     print("Error: No GEMINI API keys found in .env!")
     sys.exit(1)
 
@@ -100,7 +102,51 @@ def clean_llm_response(text):
     cleaned = "\n".join(filtered_lines).strip()
     return cleaned if cleaned else text.strip()
 
+def embed_query_azure(query_text, retries=2):
+    if not AZURE_FOUNDRY_ENDPOINT or not AZURE_FOUNDRY_API_KEY:
+        return None
+    url = AZURE_FOUNDRY_ENDPOINT.rstrip("/") + "/embeddings"
+    payload = {
+        "model": AZURE_FOUNDRY_EMBED_DEPLOYMENT,
+        "input": query_text.strip()[:8000]
+    }
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "api-key": AZURE_FOUNDRY_API_KEY
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, context=CTX, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                items = data.get("data", [])
+                if items and items[0].get("embedding"):
+                    return items[0]["embedding"]
+        except urllib.error.HTTPError as e:
+            print(f"[Azure Embed Warning] HTTP {e.code}: {e.reason}")
+            if e.code in [429, 503]:
+                time.sleep(1.5)
+            else:
+                break
+        except Exception as e:
+            print(f"[Azure Embed Warning] {e}")
+            time.sleep(1.0)
+    return None
+
+
 def embed_query(query_text, retries=3):
+    if EMBED_PROVIDER == "azure":
+        az_vec = embed_query_azure(query_text)
+        if az_vec:
+            return az_vec
+        if not API_KEYS:
+            return None
+        print("[Fallback] Azure embedding unavailable, falling back to Gemini...")
+
     global active_embed_model
     url_base = f"https://generativelanguage.googleapis.com/v1beta/{active_embed_model}:embedContent?key="
     payload = {
@@ -133,12 +179,8 @@ def embed_query(query_text, retries=3):
             
     return None
 
-def generate_azure_foundry_response(prompt, retries=2):
-    if not AZURE_FOUNDRY_ENDPOINT or not AZURE_FOUNDRY_API_KEY:
-        return None
-
-    url = AZURE_FOUNDRY_ENDPOINT.rstrip("/") + "/chat/completions"
-    base_payload = {
+def _build_foundry_payload(prompt, stream=False, include_reasoning_effort=True):
+    payload = {
         "model": AZURE_FOUNDRY_DEPLOYMENT,
         "messages": [
             {
@@ -150,16 +192,28 @@ def generate_azure_foundry_response(prompt, retries=2):
             },
             {"role": "user", "content": prompt}
         ],
-        "temperature": 0.2,
+        "temperature": 0.05,
         "max_tokens": 4096,
-        "reasoning_effort": "low"
+        "stream": stream
     }
+    if include_reasoning_effort:
+        payload["reasoning_effort"] = "low"
+    return payload
+
+
+def generate_azure_foundry_response(prompt, retries=2):
+    if not AZURE_FOUNDRY_ENDPOINT or not AZURE_FOUNDRY_API_KEY:
+        return None
+
+    url = AZURE_FOUNDRY_ENDPOINT.rstrip("/") + "/chat/completions"
+    include_effort = True
 
     for attempt in range(retries):
         try:
+            payload = _build_foundry_payload(prompt, stream=False, include_reasoning_effort=include_effort)
             req = urllib.request.Request(
                 url,
-                data=json.dumps(base_payload).encode("utf-8"),
+                data=json.dumps(payload).encode("utf-8"),
                 headers={
                     "Content-Type": "application/json",
                     "api-key": AZURE_FOUNDRY_API_KEY
@@ -175,8 +229,8 @@ def generate_azure_foundry_response(prompt, retries=2):
                     if cleaned:
                         return cleaned
         except urllib.error.HTTPError as e:
-            if e.code == 400 and "reasoning_effort" in base_payload:
-                base_payload.pop("reasoning_effort", None)
+            if e.code == 400 and include_effort:
+                include_effort = False
                 continue
             print(f"[Azure Foundry Warning] HTTP {e.code}: {e.reason}")
             if e.code in [429, 503]:
@@ -188,6 +242,81 @@ def generate_azure_foundry_response(prompt, retries=2):
             time.sleep(1.0)
 
     return None
+
+
+def stream_azure_foundry_response(prompt):
+    """Yield content token deltas directly from Microsoft Foundry SSE stream."""
+    if not AZURE_FOUNDRY_ENDPOINT or not AZURE_FOUNDRY_API_KEY:
+        return
+
+    url = AZURE_FOUNDRY_ENDPOINT.rstrip("/") + "/chat/completions"
+    include_effort = True
+
+    for _ in range(2):
+        try:
+            payload = _build_foundry_payload(prompt, stream=True, include_reasoning_effort=include_effort)
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "api-key": AZURE_FOUNDRY_API_KEY
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, context=CTX, timeout=90) as resp:
+                in_thought = False
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", errors="ignore").strip()
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data_str)
+                    except Exception:
+                        continue
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = (choices[0].get("delta") or {}).get("content")
+                    if not delta:
+                        continue
+                    if "<thought>" in delta:
+                        in_thought = True
+                    if in_thought:
+                        if "</thought>" in delta:
+                            in_thought = False
+                            delta = delta.split("</thought>", 1)[-1]
+                        else:
+                            continue
+                    if delta:
+                        yield delta
+                return
+        except urllib.error.HTTPError as e:
+            if e.code == 400 and include_effort:
+                include_effort = False
+                continue
+            print(f"[Azure Stream Warning] HTTP {e.code}: {e.reason}")
+            break
+        except Exception as e:
+            print(f"[Azure Stream Warning] {e}")
+            break
+
+
+def stream_llm_response(prompt):
+    """Stream tokens from Azure Foundry when active, falling back cleanly to one-shot generation."""
+    if LLM_PROVIDER == "azure":
+        yielded = False
+        for token in stream_azure_foundry_response(prompt):
+            yielded = True
+            yield token
+        if yielded:
+            return
+    full_text = generate_llm_response(prompt)
+    if full_text:
+        yield full_text
 
 
 def generate_llm_response(prompt, retries=3):
@@ -366,7 +495,7 @@ class EmersonProductAgent:
         raw_title = (meta.get("title") or "").strip()
         product_suite = (meta.get("product_suite") or "").strip()
 
-        # Canonical name dictionary
+        # Canonical name dictionary (verified directly against document text)
         names = {
             "d351555x012": "DeltaV™ PipelineStudio™ Software Data Sheet (D351555X012)",
             "d352895x012": "DeltaV™ PipelineStudio™ Hydraulic Simulation Data Sheet (D352895X012)",
@@ -377,10 +506,10 @@ class EmersonProductAgent:
             "d352555x012": "DeltaV™ PipelineManager™ Leak Detection & RTTM Data Sheet (D352555X012)",
             "d352896x012": "DeltaV™ PipelineManager™ Batch Tracking Data Sheet (D352896X012)",
             "d352891x012": "DeltaV™ PipelineManager™ Optimization Data Sheet (D352891X012)",
-            "d352892x012": "DeltaV™ PipelineManager™ RTTM Data Sheet (D352892X012)",
-            "d352893x012": "DeltaV™ PipelineManager™ Rupture Detection Data Sheet (D352893X012)",
-            "d352890x012": "DeltaV™ PipelineManager™ Suite Overview Data Sheet (D352890X012)",
-            "d352558x012": "DeltaV™ PipelineManager™ Measurement & Modeling Data Sheet (D352558X012)",
+            "d352892x012": "DeltaV™ O2CManager™ Software for Gas Shippers & Merchants Data Sheet (D352892X012)",
+            "d352893x012": "DeltaV™ SchedulingManager™ Software for Liquids Pipelines Data Sheet (D352893X012)",
+            "d352890x012": "DeltaV™ O2CManager™ Software Suite Data Sheet (D352890X012)",
+            "d352558x012": "DeltaV™ SchedulingManager™ Software for Terminals Data Sheet (D352558X012)",
             "d352552x012": "LeakSentinel™ Analytical Leak Detection Data Sheet (D352552X012)",
             "brochure_rupturesentinel-d352512x012": "RuptureSentinel™ Rupture Detection Brochure (D352512X012)",
             "pipelinemanager-brochure": "DeltaV™ PipelineManager™ Software Suite Brochure",
@@ -389,18 +518,18 @@ class EmersonProductAgent:
             "d352416x012": "DeltaV™ TerminalManager™ Automation Solutions Data Sheet (D352416X012)",
             "terminalmanager-brochure": "DeltaV™ TerminalManager™ Automation Solutions Brochure",
             "vopak-emerson": "Vopak & Emerson: Terminal Automation & Inventory Visibility Case Study",
-            "d352900x012": "DeltaV™ SchedulingManager™ Software Data Sheet (D352900X012)",
-            "d352902x012": "DeltaV™ SchedulingManager™ Liquids & Terminals Data Sheet (D352902X012)",
-            "d352894x012": "DeltaV™ O2CManager™ Commercial Logistics Data Sheet (D352894X012)",
+            "d352900x012": "DeltaV™ O2CManager™ Software for Liquids Terminals Data Sheet (D352900X012)",
+            "d352902x012": "DeltaV™ O2CManager™ Software for Liquids Pipelines Data Sheet (D352902X012)",
+            "d352894x012": "DeltaV™ O2CManager™ Gas Transmission & Distribution Data Sheet (D352894X012)",
             "d351550x012": "GasStream™ Pipeline Simulation Data Sheet (D351550X012)",
             "pipelineoptimizer-brochure": "DeltaV™ PipelineOptimizer™ Software Brochure",
             "pipelinedashboard-brochure": "DeltaV™ PipelineDashboard™ Operations Brochure",
             "pipelinetransporter-brochure": "DeltaV™ PipelineTransporter™ Logistics Brochure",
             "process_project_optimization_rendon": "Emerson Technical Paper: Pipeline Hydraulic Design & Optimization",
             "d301862x012": "DeltaV™ FB3000 Remote Terminal Unit (RTU) Data Sheet (D301862X012)",
-            "d301861x012": "DeltaV™ FB1000 Series Flow Computer Data Sheet (D301861X012)",
-            "d301735x012": "FloBoss™ S600+ Custody Flow Computer Data Sheet (D301735X012)",
-            "d301952x012": "ControlWave™ Micro RTU Automation Data Sheet (D301952X012)",
+            "d301861x012": "DeltaV™ FBxDesigner™ Programming Software Data Sheet (D301861X012)",
+            "d301735x012": "DeltaV™ FBxConnect™ Configuration Software Data Sheet (D301735X012)",
+            "d301952x012": "DeltaV™ FB3000E Remote Terminal Unit Data Sheet (D301952X012)",
             "d301915x012": "Energy Transportation Solutions Field Support Brochure (D301915X012)",
             "cybersecurity-and-emersons-scada-solutions": "Emerson SCADA Cybersecurity Architecture in Oil & Gas",
             "brochure-movicon-next-scada": "Movicon.NExT™ SCADA Platform Solutions Brochure",
@@ -502,15 +631,15 @@ class EmersonProductAgent:
             
         return False, "standalone"
 
-    def retrieve_context(self, search_query, top_k=6, active_product=None):
+    def retrieve_context(self, search_query, top_k=8, active_product=None):
         q_vec = embed_query(search_query)
         
         # 1. Semantic search via configured vector store (Azure Cosmos DB or local ChromaDB)
         retrieved_semantic = []
+        top_n = max(int(top_k * 3), 24)
         if q_vec:
             if self.vector_store == "cosmos" and self.cosmos_container is not None:
                 try:
-                    top_n = int(top_k * 2)
                     cosmos_query = (
                         f"SELECT TOP {top_n} c.id, c.text, c.metadata, "
                         "VectorDistance(c.embedding, @vec) AS similarity "
@@ -539,7 +668,7 @@ class EmersonProductAgent:
             elif self.collection is not None:
                 results = self.collection.query(
                     query_embeddings=[q_vec],
-                    n_results=top_k * 2,
+                    n_results=top_n,
                     include=["documents", "metadatas", "distances"]
                 )
                 if results and "documents" in results and results["documents"]:
@@ -547,7 +676,6 @@ class EmersonProductAgent:
                     metas = results["metadatas"][0]
                     dists = results["distances"][0] if "distances" in results else [0.0] * len(docs)
                     for d, m, dist in zip(docs, metas, dists):
-                        # Filter out energy_solutions chunks (focusing solely on Midstream and Energy Transportation)
                         src_file = (m.get("source_file", "") or "").lower()
                         cat = (m.get("category", "") or "").lower()
                         if "energy_solutions" in src_file or "energy_solutions" in cat:
@@ -558,55 +686,85 @@ class EmersonProductAgent:
                             "similarity": round(1.0 - dist, 4) if dist is not None else 1.0
                         })
 
-        # 2. Targeted Exact-Product Matching
+        # 2. Targeted Exact-Product Matching with Query-Keyword Re-ranking
+        stopwords = {"what", "which", "does", "with", "that", "this", "from", "the", "and", "for", "are", "how", "can", "use", "used", "about", "into", "more", "tell", "emerson", "deltav", "software"}
+        q_terms = {t for t in re.findall(r"[a-z0-9+]+", search_query.lower()) if len(t) > 2 and t not in stopwords}
         query_text = (search_query + " " + (active_product or "")).lower()
+
+        active_patterns = []
         matched_target_chunks = []
         for p_label, patterns in self.PRODUCT_KEYWORDS.items():
             if any(pat in query_text for pat in patterns):
-                # Prioritize specifications (.md) over general marketing brochures
-                spec_chunks = []
-                other_chunks = []
+                active_patterns.extend(patterns)
                 for item in self.indexed_items:
-                    # Filter out energy_solutions chunks
                     src_file = (item["metadata"].get("source_file", "") or "").lower()
                     cat = (item["metadata"].get("category", "") or "").lower()
                     if "energy_solutions" in src_file or "energy_solutions" in cat:
                         continue
-                    if any(pat in item["search_str"] or pat in item["text"][:300].lower() for pat in patterns):
-                        c_entry = {
+                    if any(pat in item["search_str"] or pat in item["text"][:350].lower() for pat in patterns):
+                        text_low = item["text"].lower()
+                        overlap = sum(1 for t in q_terms if t in text_low)
+                        is_spec = "spec" in item["metadata"].get("doc_type", "").lower() or ".md" in item["search_str"]
+                        rank_score = overlap + (1.5 if is_spec else 0.0)
+                        matched_target_chunks.append((rank_score, {
                             "id": item["id"],
                             "text": item["text"],
                             "metadata": item["metadata"],
-                            "similarity": 0.95
-                        }
-                        is_spec = "spec" in item["metadata"].get("doc_type", "").lower() or ".md" in item["search_str"]
-                        if is_spec:
-                            spec_chunks.append(c_entry)
-                        else:
-                            other_chunks.append(c_entry)
-                matched_target_chunks.extend(spec_chunks + other_chunks)
+                            "similarity": round(min(0.98, 0.72 + overlap * 0.04), 4)
+                        }))
 
-        # 3. Hybrid Ranking: Add top semantic vector search chunks, supplemented by exact product spec matches
+        matched_target_chunks.sort(key=lambda pair: pair[0], reverse=True)
+        ranked_targets = [pair[1] for pair in matched_target_chunks]
+
+        # 3. Hybrid Ranking: Prioritize on-product semantic hits + top query-ranked target specs, then general semantic hits
         seen_ids = set()
         final_retrieved = []
 
-        # Top semantic chunks from ChromaDB (highest cosine similarity to the specific query intent)
-        for item in retrieved_semantic:
-            cid = item.get("metadata", {}).get("chunk_id") or item.get("id") or item["text"][:80]
-            if cid not in seen_ids:
-                seen_ids.add(cid)
-                final_retrieved.append(item)
+        def _item_key(it):
+            return it.get("id") or it.get("metadata", {}).get("chunk_id") or it["text"][:100]
 
-        # Supplement with targeted product spec chunks
-        for item in matched_target_chunks:
-            cid = item.get("id") or item["text"][:80]
-            if cid not in seen_ids:
-                seen_ids.add(cid)
-                final_retrieved.append(item)
+        if active_patterns:
+            on_product_semantic = []
+            off_product_semantic = []
+            for item in retrieved_semantic:
+                hay = (item["metadata"].get("title", "") + " " + item["metadata"].get("source_file", "") + " " + item["text"][:350]).lower()
+                if any(pat in hay for pat in active_patterns):
+                    on_product_semantic.append(item)
+                else:
+                    off_product_semantic.append(item)
+
+            # Take up to half from on-product semantic, fill remaining slots with query-ranked exact product specs
+            for item in on_product_semantic[:max(top_k // 2, 4)]:
+                cid = _item_key(item)
+                if cid not in seen_ids:
+                    seen_ids.add(cid)
+                    final_retrieved.append(item)
+
+            for item in ranked_targets:
+                if len(final_retrieved) >= top_k:
+                    break
+                cid = _item_key(item)
+                if cid not in seen_ids:
+                    seen_ids.add(cid)
+                    final_retrieved.append(item)
+
+            for item in on_product_semantic + off_product_semantic:
+                if len(final_retrieved) >= top_k:
+                    break
+                cid = _item_key(item)
+                if cid not in seen_ids:
+                    seen_ids.add(cid)
+                    final_retrieved.append(item)
+        else:
+            for item in retrieved_semantic:
+                cid = _item_key(item)
+                if cid not in seen_ids:
+                    seen_ids.add(cid)
+                    final_retrieved.append(item)
 
         return final_retrieved[:top_k]
 
-    def answer_query_detailed(self, query, history=None, top_k=6):
+    def prepare_query_prompt(self, query, history=None, top_k=8):
         history = history or []
         user_query = self.normalize_query(query)
         print(f"\nProcessing inquiry: '{user_query}'...")
@@ -621,18 +779,15 @@ class EmersonProductAgent:
         is_followup, followup_type = self.is_followup_query(user_query)
 
         if explicit_product:
-            # Current query explicitly introduces or switches to a new product topic
             active_product = explicit_product
             retrieval_query = user_query
             print(f"  [Explicit Topic in Current Query] Active Product: '{active_product}' -> Search: '{retrieval_query}'")
         elif is_followup:
-            # Query is a conversational follow-up: resolve subject from the immediate previous turn
             active_product = self.detect_active_product(prior_history)
             if active_product:
                 if followup_type == "elaboration":
                     retrieval_query = f"{active_product} technical specifications architecture capabilities overview"
                 else:
-                    # Clean pronoun replacement
                     clean_q = re.sub(r'\b(it|its|this|these|that|the system|the software|the unit|the controller)\b', active_product, user_query, flags=re.IGNORECASE)
                     retrieval_query = f"{active_product} {clean_q}"
                 print(f"  [Contextual Follow-up from Prior Turn] Active Product: '{active_product}' -> Search: '{retrieval_query}'")
@@ -640,17 +795,20 @@ class EmersonProductAgent:
                 retrieval_query = user_query
                 print(f"  [Follow-up Query (no prior product)] Search: '{retrieval_query}'")
         else:
-            # Standalone query
             active_product = self.detect_active_product(prior_history)
             retrieval_query = user_query
             print(f"  [Standalone Query] Search: '{retrieval_query}'")
 
-        # 2. Retrieve Context from ChromaDB with Hybrid Boost
+        # 2. Retrieve Context from active vector store with Hybrid Boost
         context_items = self.retrieve_context(retrieval_query, top_k=top_k, active_product=active_product)
         
         # 3. Guardrail: Out-of-Scope / Zero-Match Filter
         top_sim = context_items[0]["similarity"] if context_items else 0.0
-        is_in_scope = (is_followup and active_product is not None) or (top_sim >= self.MIN_SIMILARITY_THRESHOLD)
+        effective_threshold = 0.42 if EMBED_PROVIDER == "azure" else self.MIN_SIMILARITY_THRESHOLD
+        is_in_scope = (
+            (active_product is not None and len(context_items) > 0)
+            or (top_sim >= effective_threshold)
+        )
         
         if not is_in_scope:
             out_of_context_msg = (
@@ -665,14 +823,15 @@ class EmersonProductAgent:
                 "To prevent hallucinations, I do not answer general knowledge, unrelated topics, or out-of-context questions. "
                 "Please submit a query regarding Emerson midstream software or energy transportation products and capabilities."
             )
-            return {
+            return None, {
                 "answer": out_of_context_msg,
                 "sources": [],
                 "source_details": [],
                 "active_product": None,
                 "confidence": 0.0,
                 "domain": None,
-                "is_guardrail": True
+                "is_guardrail": True,
+                "context_text": ""
             }
 
         # 4. Format Retrieved Documentation (Full chunks for LLM, deduplicated citations for UI)
@@ -690,6 +849,11 @@ class EmersonProductAgent:
             category = meta.get("category", "General")
             sim = item.get("similarity", 0.0)
             source_url = meta.get("source_url") or meta.get("url")
+            raw_doc_id = (meta.get("doc_id") or "").strip().upper()
+            if not raw_doc_id:
+                m_id = re.search(r'\b(D\d{6}X\d{3})\b', title + " " + source_file, re.IGNORECASE)
+                if m_id:
+                    raw_doc_id = m_id.group(1).upper()
             
             clean_path = source_file.replace("\\", "/")
             if source_url and str(source_url).startswith("http"):
@@ -699,11 +863,10 @@ class EmersonProductAgent:
             else:
                 url = "#"
             
-            # Grounding context for LLM prompt
-            context_str += f"\n--- RETRIEVED EVIDENCE {i}: {title} (Category: {category}, Type: {doc_type}) ---\n"
+            doc_tag = f"Doc ID: {raw_doc_id}, " if raw_doc_id else ""
+            context_str += f"\n--- RETRIEVED EVIDENCE {i}: {title} ({doc_tag}Category: {category}, Type: {doc_type}) ---\n"
             context_str += item["text"] + "\n"
 
-            # Strict Deduplication for Inspector Cards: 1 card per unique document
             title_key = re.sub(r'[^a-z0-9]', '', title.lower())
             file_key = clean_path.lower() if clean_path and clean_path != "unknown" else ""
 
@@ -734,30 +897,25 @@ class EmersonProductAgent:
                 "category": category,
                 "similarity": round(sim * 100, 1),
                 "source_file": source_file,
-                "doc_id": meta.get("doc_id", ""),
+                "doc_id": raw_doc_id,
                 "product_suite": meta.get("product_suite", ""),
                 "url": url,
                 "snippet": clean_snippet
             })
-        sources = unique_sources
-        source_details = unique_source_details
 
-        # Determine domain and primary product
         detected_prod = active_product or (context_items[0]["metadata"].get("title") if context_items else "Emerson Product")
         domain = "Midstream Software Solutions" if any(k in str(detected_prod).lower() or k in str(context_items[0]["metadata"].get("source_file", "")).lower() for k in ["pipeline", "midstream", "schedule", "optimizer", "terminal", "o2c", "batch tracking"]) else "Energy Transportation Solutions"
 
-        # 5. Format Conversation History for LLM
         history_str = ""
         if prior_history:
             history_str = "\nCONVERSATION HISTORY:\n"
-            for turn in prior_history[-4:]:  # Keep recent 4 turns
+            for turn in prior_history[-4:]:
                 role = turn.get("role", "user").capitalize()
                 content = turn.get("content", "").strip()
                 if len(content) > 500:
                     content = content[:500] + "..."
                 history_str += f"{role}: {content}\n"
 
-        # 6. Intelligent LLM Prompting
         prompt = f"""You are an authoritative, certified Emerson Automation Solutions Senior Technical Specialist and Product Advisor.
 You possess deep technical expertise strictly in Emerson's two focused operational domains:
 - Midstream Software Solutions (DeltaV PipelineManager, PipelineStudio, SchedulingManager, PipelineOptimizer, GasStream)
@@ -769,24 +927,25 @@ If an inquiry asks about out-of-scope domains (such as power generation or indus
 CRITICAL OPERATIONAL GUARDRAILS & ANTI-HALLUCINATION RULES:
 ================================================================================
 1. STRICT ZERO-HALLUCINATION POLICY:
-   - Answer using ONLY the verified facts, tables, and specifications present in the RETRIEVED EMERSON DOCUMENTS below.
-   - NEVER invent, assume, extrapolate, or guess any model numbers, pinouts, voltage ratings, pressure limits, protocol support, or certifications.
+   - Answer using ONLY the verified facts, tables, protocols, and specifications explicitly written in the RETRIEVED EMERSON DOCUMENTS below.
+   - Verify EVERY protocol name, standard, capability, or architecture claim (e.g., OPC, BSAP, redundant server failover, timestamps, tariff calculation) directly against the retrieved text before including it. If a detail does not appear in the retrieved text, do NOT include or extrapolate it.
    - If a specific parameter requested by the user is not explicitly contained in the provided documentation, explicitly state: "The official Emerson documentation in the knowledge base does not specify [detail]." Do NOT fill in blanks from general knowledge.
 
 2. STRICT DOMAIN BOUNDARY:
    - Do NOT answer general knowledge, coding questions, entertainment, cooking recipes, weather, non-Emerson products, or out-of-context queries.
 
-3. CRITICAL OUTPUT FORMATTING:
+3. INLINE CITATION ANCHORS & FORMATTING:
    - Output ONLY the final customer-facing response.
    - NEVER output internal thoughts, scratchpad, reasoning notes, or phrases like "*Wait*, I should check...", "Let me check...", or "Step 1:".
    - Strictly prohibit any chain-of-thought, reasoning steps, or meta-commentary in the output. Go straight into the verified answer.
+   - When citing technical facts from a retrieved evidence block that lists a Doc ID (e.g., D301862X012, D351555X012), cite it inline in square brackets like `[D301862X012]`.
 
 4. INTELLIGENT INTENT INTERPRETATION:
    Analyze the user's specific intent and conversation history:
    
    A. IF USER ASKS ABOUT A SPECIFIC FEATURE OR PARAMETER (e.g. steam trap management, communications, accuracy, power, leak detection algorithms, I/O count, mounting):
       - Directly and specifically answer that exact inquiry first.
-      - Provide the precise facts, equipment models (e.g. Spence, Yarway, acoustic transmitters), functions, or technical specs from the documentation.
+      - Provide the precise facts, equipment models, functions, or technical specs from the documentation.
       - DO NOT dump the entire generic 6-bullet overview template! Focus strictly on the requested feature.
       
    B. IF USER ASKS "TELL ME MORE", "MORE DETAILS", OR AN ELABORATION REQUEST:
@@ -797,7 +956,7 @@ CRITICAL OPERATIONAL GUARDRAILS & ANTI-HALLUCINATION RULES:
         "That covers the primary technical specifications, architecture, and diagnostics documented in the official Emerson knowledge base for {detected_prod or active_product or 'this product'}. Would you like to explore related products, software utilities, or application deployment requirements?"
       - NEVER repeat the exact same overview bullet points.
       
-   C. IF USER ASKS FOR AN OVERVIEW OR GENERAL PRODUCT INQUIRY (e.g., "tell me about boilers", "Tell me about FloBoss S600+", or category click):
+   C. IF USER ASKS FOR AN OVERVIEW OR GENERAL PRODUCT INQUIRY (e.g., "Tell me about FloBoss S600+", or category click):
       - Start with a clean lead-in line:
         "Here's a quick overview of [Product / System Name]:"
       - Provide a concise, bulleted summary (4-6 bullets maximum) highlighting Purpose, Core Components, Capabilities, and Compliance.
@@ -817,18 +976,58 @@ RETRIEVED OFFICIAL EMERSON TECHNICAL DOCUMENTATION:
 ================================================================================
 RESPONSE:
 """
-        print(f"Synthesizing intelligent response with {self.llm_provider.upper()} LLM under strict Emerson guardrails...")
-        response_text = generate_llm_response(prompt)
-        
-        return {
-            "answer": response_text,
-            "sources": sources,
-            "source_details": source_details,
+        return prompt, {
+            "sources": unique_sources,
+            "source_details": unique_source_details,
             "active_product": detected_prod,
             "confidence": round(top_sim * 100, 1),
             "domain": domain,
+            "is_guardrail": False,
+            "context_text": context_str
+        }
+
+    def answer_query_detailed(self, query, history=None, top_k=8):
+        prompt, meta = self.prepare_query_prompt(query, history=history, top_k=top_k)
+        if prompt is None:
+            return meta
+        print(f"Synthesizing intelligent response with {self.llm_provider.upper()} LLM under strict Emerson guardrails...")
+        response_text = generate_llm_response(prompt)
+        return {
+            "answer": response_text,
+            "sources": meta["sources"],
+            "source_details": meta["source_details"],
+            "active_product": meta["active_product"],
+            "confidence": meta["confidence"],
+            "domain": meta["domain"],
+            "is_guardrail": False,
+            "context_text": meta["context_text"]
+        }
+
+    def answer_query_stream(self, query, history=None, top_k=8):
+        """Yield SSE-ready metadata, token deltas, and completion payload."""
+        prompt, meta = self.prepare_query_prompt(query, history=history, top_k=top_k)
+        if prompt is None:
+            yield {"type": "meta", **{k: v for k, v in meta.items() if k != "context_text"}}
+            yield {"type": "token", "delta": meta["answer"]}
+            yield {"type": "done", "answer": meta["answer"]}
+            return
+
+        yield {
+            "type": "meta",
+            "sources": meta["sources"],
+            "source_details": meta["source_details"],
+            "active_product": meta["active_product"],
+            "confidence": meta["confidence"],
+            "domain": meta["domain"],
             "is_guardrail": False
         }
+        print(f"Streaming response with {self.llm_provider.upper()} LLM...")
+        chunks = []
+        for delta in stream_llm_response(prompt):
+            chunks.append(delta)
+            yield {"type": "token", "delta": delta}
+        full_answer = clean_llm_response("".join(chunks))
+        yield {"type": "done", "answer": full_answer}
 
     def answer_query(self, query, history=None, top_k=6):
         res = self.answer_query_detailed(query, history=history, top_k=top_k)

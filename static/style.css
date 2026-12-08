@@ -1479,3 +1479,42 @@ body.workspace-body {
         display: none;
     }
 }
+
+/* Inline Clickable Citation Badges & Streaming Cursor */
+.citation-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    margin: 0 2px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--emerson-blue);
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    border-radius: 4px;
+    text-decoration: none;
+    cursor: pointer;
+    vertical-align: baseline;
+    transition: all 0.15s ease;
+}
+
+.citation-pill:hover {
+    background: var(--emerson-blue);
+    color: #FFFFFF;
+    border-color: var(--emerson-blue);
+}
+
+.streaming-cursor {
+    display: inline-block;
+    width: 7px;
+    height: 1em;
+    background: var(--emerson-blue);
+    vertical-align: text-bottom;
+    margin-left: 3px;
+    animation: blink-cursor 0.9s steps(2, start) infinite;
+}
+
+@keyframes blink-cursor {
+    to { visibility: hidden; }
+}

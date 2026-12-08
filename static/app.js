@@ -22,20 +22,24 @@ function formatBrochureTitle(src) {
     const file = (src.source_file || "").toLowerCase();
     const docId = (src.doc_id || "").toLowerCase();
     
-    // Canonical name mappings
+    // Canonical name mappings (verified against document contents)
     if (file.includes("d352895x012") || docId.includes("d352895x012")) return "DeltaV™ PipelineStudio™ Simulation Data Sheet (D352895X012)";
     if (file.includes("d351555x012") || docId.includes("d351555x012")) return "DeltaV™ PipelineStudio™ Software Data Sheet (D351555X012)";
     if (file.includes("pipelinestudio-brochure")) return "DeltaV™ PipelineStudio™ Simulation Overview Brochure";
-    if (file.includes("d352555x012") || docId.includes("d352555x012")) return "DeltaV™ PipelineManager™ Leak Detection Data Sheet (D352555X012)";
+    if (file.includes("d352555x012") || docId.includes("d352555x012")) return "DeltaV™ PipelineManager™ Leak Detection & RTTM Data Sheet (D352555X012)";
     if (file.includes("d352896x012") || docId.includes("d352896x012")) return "DeltaV™ PipelineManager™ Batch Tracking Data Sheet (D352896X012)";
     if (file.includes("d352891x012") || docId.includes("d352891x012")) return "DeltaV™ PipelineManager™ Optimization Data Sheet (D352891X012)";
-    if (file.includes("d352892x012") || docId.includes("d352892x012")) return "DeltaV™ PipelineManager™ RTTM Data Sheet (D352892X012)";
-    if (file.includes("d352893x012") || docId.includes("d352893x012")) return "DeltaV™ PipelineManager™ Rupture Detection Data Sheet (D352893X012)";
+    if (file.includes("d352892x012") || docId.includes("d352892x012")) return "DeltaV™ O2CManager™ Software for Gas Shippers & Merchants Data Sheet (D352892X012)";
+    if (file.includes("d352893x012") || docId.includes("d352893x012")) return "DeltaV™ SchedulingManager™ Software for Liquids Pipelines Data Sheet (D352893X012)";
+    if (file.includes("d352558x012") || docId.includes("d352558x012")) return "DeltaV™ SchedulingManager™ Software for Terminals Data Sheet (D352558X012)";
     if (file.includes("d352416x012") || docId.includes("d352416x012")) return "DeltaV™ TerminalManager™ Solutions Data Sheet (D352416X012)";
-    if (file.includes("d352894x012") || docId.includes("d352894x012")) return "DeltaV™ O2CManager™ Commercial Logistics Data Sheet (D352894X012)";
-    if (file.includes("d352900x012") || docId.includes("d352900x012")) return "DeltaV™ SchedulingManager™ Software Data Sheet (D352900X012)";
+    if (file.includes("d352894x012") || docId.includes("d352894x012")) return "DeltaV™ O2CManager™ Gas Transmission & Distribution Data Sheet (D352894X012)";
+    if (file.includes("d352900x012") || docId.includes("d352900x012")) return "DeltaV™ O2CManager™ Software for Liquids Terminals Data Sheet (D352900X012)";
+    if (file.includes("d352902x012") || docId.includes("d352902x012")) return "DeltaV™ O2CManager™ Software for Liquids Pipelines Data Sheet (D352902X012)";
     if (file.includes("d301862x012") || docId.includes("d301862x012")) return "DeltaV™ FB3000 Remote Terminal Unit (RTU) Data Sheet (D301862X012)";
-    if (file.includes("d301735x012") || docId.includes("d301735x012")) return "FloBoss™ S600+ Custody Flow Computer Data Sheet (D301735X012)";
+    if (file.includes("d301861x012") || docId.includes("d301861x012")) return "DeltaV™ FBxDesigner™ Programming Software Data Sheet (D301861X012)";
+    if (file.includes("d301735x012") || docId.includes("d301735x012")) return "DeltaV™ FBxConnect™ Configuration Software Data Sheet (D301735X012)";
+    if (file.includes("d301952x012") || docId.includes("d301952x012")) return "DeltaV™ FB3000E Remote Terminal Unit Data Sheet (D301952X012)";
     if (file.includes("pipelinemanager-brochure")) return "DeltaV™ PipelineManager™ Software Suite Brochure";
     if (file.includes("the-power-of-proactivity")) return "World Pipelines: The Power of Proactivity in Leak Detection";
     if (file.includes("navigating-complex-lng")) return "Hydrocarbon Processing: Navigating the Complex LNG Value Chain";
@@ -82,33 +86,8 @@ function initSessions() {
         const stored = localStorage.getItem(STORAGE_KEY);
         if (stored) {
             sessions = JSON.parse(stored);
-            // Sanitize past session history: deduplicate cards
-            sessions.forEach(sess => {
-                if (sess.messages) {
-                    sess.messages.forEach(msg => {
-                        if (msg.source_details) {
-                            msg.source_details = deduplicateSourceDetails(msg.source_details);
-                        }
-                    });
-                }
-                if (sess.lastInspection && sess.lastInspection.source_details) {
-                    sess.lastInspection.source_details = deduplicateSourceDetails(sess.lastInspection.source_details);
-                }
-            });
-            // Clean up multiple empty sessions from history (keep at most 1 empty session)
-            let foundEmpty = false;
-            sessions = sessions.filter(s => {
-                const isEmpty = !s.messages || s.messages.length === 0;
-                if (isEmpty) {
-                    if (!foundEmpty) {
-                        foundEmpty = true;
-                        return true;
-                    }
-                    return false;
-                }
-                return true;
-            });
-            saveSessions();
+            sanitizeSessionList();
+            saveLocalSessionsOnly();
         }
     } catch (e) {
         console.error("Failed to load sessions from localStorage", e);
@@ -122,14 +101,89 @@ function initSessions() {
     }
 
     renderHistoryList();
+    syncSessionsFromCloud();
 }
 
-function saveSessions() {
+function sanitizeSessionList() {
+    sessions.forEach(sess => {
+        if (sess.messages) {
+            sess.messages.forEach(msg => {
+                if (msg.source_details) {
+                    msg.source_details = deduplicateSourceDetails(msg.source_details);
+                }
+            });
+        }
+        if (sess.lastInspection && sess.lastInspection.source_details) {
+            sess.lastInspection.source_details = deduplicateSourceDetails(sess.lastInspection.source_details);
+        }
+    });
+    let foundEmpty = false;
+    sessions = sessions.filter(s => {
+        const isEmpty = !s.messages || s.messages.length === 0;
+        if (isEmpty) {
+            if (!foundEmpty) {
+                foundEmpty = true;
+                return true;
+            }
+            return false;
+        }
+        return true;
+    });
+}
+
+function saveLocalSessionsOnly() {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
     } catch (e) {
         console.error("Failed to save sessions", e);
     }
+}
+
+function syncSessionToCloud(session) {
+    if (!session || !session.messages || session.messages.length === 0) return;
+    fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(session)
+    }).catch(() => {});
+}
+
+async function syncSessionsFromCloud() {
+    try {
+        const resp = await fetch("/api/sessions");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!data.enabled || !Array.isArray(data.sessions) || data.sessions.length === 0) return;
+
+        const localById = new Map(sessions.map(s => [s.id, s]));
+        let changed = false;
+        data.sessions.forEach(cloudSess => {
+            const localSess = localById.get(cloudSess.id);
+            if (!localSess || (cloudSess.messages && cloudSess.messages.length > (localSess.messages || []).length)) {
+                localById.set(cloudSess.id, cloudSess);
+                changed = true;
+            }
+        });
+        if (changed) {
+            sessions = Array.from(localById.values()).sort((a, b) => {
+                return new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0);
+            });
+            sanitizeSessionList();
+            saveLocalSessionsOnly();
+            renderHistoryList();
+            if (!getCurrentSession() && sessions.length > 0) {
+                loadSession(sessions[0].id);
+            }
+        }
+    } catch (e) {
+        console.warn("Cloud session sync skipped:", e);
+    }
+}
+
+function saveSessions() {
+    saveLocalSessionsOnly();
+    const current = getCurrentSession();
+    if (current) syncSessionToCloud(current);
 }
 
 function getCurrentSession() {
@@ -188,7 +242,8 @@ function deleteSession(sessionId, event) {
     if (event) event.stopPropagation();
 
     sessions = sessions.filter(s => s.id !== sessionId);
-    saveSessions();
+    saveLocalSessionsOnly();
+    fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
 
     if (currentSessionId === sessionId) {
         if (sessions.length > 0) {
@@ -271,7 +326,10 @@ function renderChatView() {
             appendUserBubble(msg.content, false);
         } else {
             assistantCount++;
-            appendAssistantBubble(msg.content, msg.source_details || [], false, assistantCount);
+            appendAssistantBubble(msg.content, msg.source_details || [], false, assistantCount, {
+                query: msg.query || "",
+                active_product: msg.active_product || ""
+            });
         }
     });
 
@@ -295,20 +353,43 @@ function appendUserBubble(text, shouldScroll = true) {
     if (shouldScroll) scrollChatToBottom();
 }
 
-function appendAssistantBubble(answerHtml, sourceDetails = [], shouldScroll = true, turnIndex = null) {
-    const stream = document.getElementById("messagesStream");
-    const row = document.createElement("div");
-    row.className = "message-row-assistant";
+function renderMarkdownWithCitations(markdownText, sourceDetails = [], isStreaming = false) {
+    let html = marked.parse(markdownText || "");
+    const sourceMap = new Map();
+    (sourceDetails || []).forEach(src => {
+        const docId = (src.doc_id || "").trim().toUpperCase();
+        if (docId) sourceMap.set(docId, src);
+        const match = (src.title || "").match(/\b(D\d{6}X\d{3})\b/i);
+        if (match && !sourceMap.has(match[1].toUpperCase())) {
+            sourceMap.set(match[1].toUpperCase(), src);
+        }
+    });
 
-    let parsedHtml = marked.parse(answerHtml);
-    const uniqueSources = deduplicateSourceDetails(sourceDetails);
-    const targetTurnArg = turnIndex !== null ? turnIndex : "null";
+    html = html.replace(/\[([A-Z]\d{6}X\d{3})\]/gi, (full, code) => {
+        const upper = code.toUpperCase();
+        const match = sourceMap.get(upper);
+        const url = match && match.url && match.url !== "#" ? match.url : null;
+        if (url) {
+            return `<a href="${url}" target="_blank" class="citation-pill" title="Open ${escapeHtml(match.title || upper)}">${upper} ↗</a>`;
+        }
+        return `<span class="citation-pill" onclick="focusInspectorSources(null)" title="View cited document ${upper}">${upper}</span>`;
+    });
 
-    row.innerHTML = `
+    if (isStreaming) {
+        html += `<span class="streaming-cursor"></span>`;
+    }
+    return html;
+}
+
+function buildAssistantCardInnerHtml(parsedHtml, uniqueSources, targetTurnArg, msgMeta = {}) {
+    const qAttr = escapeHtml(msgMeta.query || "");
+    const pAttr = escapeHtml(msgMeta.active_product || "");
+    const idxAttr = targetTurnArg;
+    return `
         <div class="assistant-avatar" title="Emerson EsiGen Specialist">
             <img src="/static/images/emerson-icon.png" alt="Emerson" class="avatar-icon-img">
         </div>
-        <div class="assistant-card">
+        <div class="assistant-card" data-query="${qAttr}" data-product="${pAttr}" data-turn="${idxAttr}">
             <div class="assistant-meta-bar">
                 <span class="assistant-name">
                     Emerson Specialist
@@ -336,9 +417,44 @@ function appendAssistantBubble(answerHtml, sourceDetails = [], shouldScroll = tr
             </div>
         </div>
     `;
+}
 
+function appendAssistantBubble(answerHtml, sourceDetails = [], shouldScroll = true, turnIndex = null, msgMeta = {}) {
+    const stream = document.getElementById("messagesStream");
+    const row = document.createElement("div");
+    row.className = "message-row-assistant";
+
+    const uniqueSources = deduplicateSourceDetails(sourceDetails);
+    const parsedHtml = renderMarkdownWithCitations(answerHtml, uniqueSources, false);
+    const targetTurnArg = turnIndex !== null ? turnIndex : "null";
+
+    row.innerHTML = buildAssistantCardInnerHtml(parsedHtml, uniqueSources, targetTurnArg, msgMeta);
     stream.appendChild(row);
     if (shouldScroll) scrollChatToBottom();
+    return row;
+}
+
+function createStreamingAssistantBubble(sourceDetails = [], turnIndex = null, msgMeta = {}) {
+    const stream = document.getElementById("messagesStream");
+    const row = document.createElement("div");
+    row.className = "message-row-assistant";
+
+    const uniqueSources = deduplicateSourceDetails(sourceDetails);
+    const targetTurnArg = turnIndex !== null ? turnIndex : "null";
+    row.innerHTML = buildAssistantCardInnerHtml('<span class="streaming-cursor"></span>', uniqueSources, targetTurnArg, msgMeta);
+    stream.appendChild(row);
+    scrollChatToBottom();
+
+    const proseEl = row.querySelector(".assistant-prose");
+    return {
+        row,
+        update(markdownText, isStreaming = true) {
+            if (proseEl) {
+                proseEl.innerHTML = renderMarkdownWithCitations(markdownText, uniqueSources, isStreaming);
+            }
+            scrollChatToBottom();
+        }
+    };
 }
 
 function showLoadingIndicator() {
@@ -429,7 +545,7 @@ async function handleQuerySubmit(event) {
     isSubmitting = true;
 
     try {
-        const resp = await fetch("/api/chat", {
+        const resp = await fetch("/api/chat/stream", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -440,39 +556,84 @@ async function handleQuerySubmit(event) {
         });
 
         removeLoadingIndicator();
-        isSubmitting = false;
 
-        if (resp.ok) {
-            const data = await resp.json();
-            const uniqueSources = deduplicateSourceDetails(data.source_details || []);
-            
+        if (resp.ok && resp.body) {
             const assistantTurnIndex = session.messages.filter(m => m.role === "assistant").length + 1;
             const turnId = `turn_${assistantTurnIndex}_${Date.now()}`;
 
+            let streamMeta = { source_details: [], active_product: null, confidence: 0, domain: null };
+            let uniqueSources = [];
+            let streamer = null;
+            let accumulated = "";
+            let finalAnswer = "";
+
+            const reader = resp.body.getReader();
+            const decoder = new TextDecoder("utf-8");
+            let buffer = "";
+
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+
+                const lines = buffer.split("\n");
+                buffer = lines.pop() || "";
+
+                for (const rawLine of lines) {
+                    const line = rawLine.trim();
+                    if (!line.startsWith("data:")) continue;
+                    const jsonStr = line.slice(5).trim();
+                    if (!jsonStr) continue;
+
+                    let evt;
+                    try { evt = JSON.parse(jsonStr); } catch { continue; }
+
+                    if (evt.type === "meta") {
+                        streamMeta = evt;
+                        uniqueSources = deduplicateSourceDetails(evt.source_details || []);
+                        streamer = createStreamingAssistantBubble(uniqueSources, assistantTurnIndex, {
+                            query: query,
+                            active_product: evt.active_product || ""
+                        });
+                        appendTurnToInspector({
+                            query: query,
+                            active_product: evt.active_product,
+                            source_details: uniqueSources,
+                            domain: evt.domain,
+                            turnId: turnId
+                        }, assistantTurnIndex, true);
+                    } else if (evt.type === "token" && evt.delta) {
+                        accumulated += evt.delta;
+                        if (streamer) streamer.update(accumulated, true);
+                    } else if (evt.type === "done") {
+                        finalAnswer = evt.answer || accumulated;
+                        if (streamer) streamer.update(finalAnswer, false);
+                    } else if (evt.type === "error") {
+                        throw new Error(evt.detail || "Streaming error");
+                    }
+                }
+            }
+
+            const finalText = finalAnswer || accumulated;
+            if (streamer) streamer.update(finalText, false);
+
             const assistantMsg = {
                 role: "assistant",
-                content: data.answer,
+                content: finalText,
                 source_details: uniqueSources,
-                active_product: data.active_product,
-                confidence: data.confidence,
-                domain: data.domain,
+                active_product: streamMeta.active_product,
+                confidence: streamMeta.confidence,
+                domain: streamMeta.domain,
                 query: query,
                 turnId: turnId
             };
-
-            // Append Assistant Turn to Chat
-            appendAssistantBubble(data.answer, uniqueSources, true, assistantTurnIndex);
-            
-            // Save to Session
             session.messages.push(assistantMsg);
             session.lastInspection = assistantMsg;
             saveSessions();
-
-            // Append this turn to continuous Inspector Scroller Feed
-            appendTurnToInspector(assistantMsg, assistantTurnIndex, true);
-
+            isSubmitting = false;
         } else {
-            const err = await resp.json();
+            isSubmitting = false;
+            const err = await resp.json().catch(() => ({}));
             appendAssistantBubble(`⚠️ **Notice:** ${escapeHtml(err.detail || "Unable to complete technical query.")}`, [], true);
         }
     } catch (err) {
@@ -901,8 +1062,26 @@ function copyResponseText(btn) {
 
 function sendFeedback(btn, isHelpful) {
     const parent = btn.closest(".action-feedback-right");
+    const card = btn.closest(".assistant-card");
+    const prose = card ? card.querySelector(".assistant-prose") : null;
+    const session = getCurrentSession();
+
+    const payload = {
+        helpful: Boolean(isHelpful),
+        query: card ? (card.getAttribute("data-query") || "") : "",
+        answer: prose ? prose.innerText.slice(0, 3000) : "",
+        active_product: card ? (card.getAttribute("data-product") || null) : null,
+        session_id: session ? session.id : null
+    };
+
+    fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    }).catch(() => {});
+
     if (parent) {
-        parent.innerHTML = `<span style="color: #004B87; font-weight: 600;">✓ Thanks for feedback</span>`;
+        parent.innerHTML = `<span style="color: #004B87; font-weight: 600;">✓ Saved to cloud feedback</span>`;
     }
 }
 
