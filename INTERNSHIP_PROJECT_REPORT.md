@@ -2,8 +2,8 @@
 ## AI-Powered Product Information Retrieval & Intelligent Engineering Specialist
 
 **Internship Organization**: Emerson Automation Solutions, Hyderabad  
-**Domain**: Midstream Software Solutions, Energy Solutions & Energy Transportation Solutions  
-**Date**: November 2026  
+**Domain**: Midstream Software Solutions & Energy Transportation Solutions  
+**Date**: December 2026  
 **Project Repository**: `EsiGen`  
 **Web Portal**: `http://localhost:8000`  
 
@@ -16,7 +16,7 @@ As part of the internship assignment at **Emerson Automation Solutions (Hyderaba
 2. **Energy Solutions**: Emerson Energy Manager, Standard Boiler & Burner Management Systems (BMS), Ovation Green renewable monitoring, and Flexim non-invasive ultrasonic flowmeters.
 3. **Energy Transportation Solutions**: DeltaV™ FB3000 Remote Terminal Unit (RTU), FloBoss™ S600+ high-accuracy custody-transfer flow computers, ROC800 Series, and OpenEnterprise SCADA platforms.
 
-The system combines a persistent vector database (ChromaDB), Gemini API key rotation, an intent-driven LLM "brain", multi-turn conversation memory, and an authentic, responsive Emerson corporate portal matching [emerson.com/en/corporate](https://www.emerson.com/en/corporate).
+The system runs natively on **Microsoft Azure** (**Microsoft Foundry `gpt-oss-120b`**, **`text-embedding-3-large`**, and **Azure Cosmos DB for NoSQL** with `diskANN` vector indexing and cloud session/feedback persistence) with automatic fallback to local ChromaDB and Google Gemini, paired with an intent-driven LLM brain, multi-turn conversation memory, real-time SSE token streaming, and an authentic Emerson corporate portal.
 
 ---
 
@@ -32,22 +32,22 @@ The system combines a persistent vector database (ChromaDB), Gemini API key rota
 [Semantic & Section Chunking (2,025 Chunks)] ──► Schema-compliant metadata (domain_tab, product_suite, sub_module, doc_id)
        │
        ▼
-[Embedding Engine (Batch + Key Rotation)] ──► models/gemini-embedding-2 (3072-dim)
+[Embedding Engine (Azure Foundry)] ──► text-embedding-3-large (3072-dim)
        │
        ▼
-[Persistent Vector Store] ──► ChromaDB (emerson_product_catalog, Cosine Space, 2,025 vectors)
+[Cloud Vector Store] ──► Azure Cosmos DB (esigen_db.emerson_chunks, DiskANN Cosine, 2,025 vectors) + Local ChromaDB Fallback
        │
        ▼
-[Hybrid Retrieval (Vector Search + Keyword/Product Prioritization)]
+[Product-Filtered Hybrid Retrieval] ──► Top-8 Ranked Evidence (Semantic Cosine + Query-Overlap Spec Boost)
        │
        ▼
-[Contextualized Multi-Turn Conversation Memory] ──► Query Reformulation & Intent Analysis
+[Contextualized Multi-Turn Conversation Memory] ──► Reverse-Chronological Query Reformulation & Intent Analysis
        │
        ▼
-[Gemini LLM Synthesis under Strict Guardrails] ──► Direct, Focused Technical Answer
+[Microsoft Foundry LLM Synthesis (gpt-oss-120b)] ──► Strict Zero-Hallucination Guardrails + SSE Token Streaming
        │
        ▼
-[Emerson EsiGen Copilot AI Workstation] (FastAPI + Modern 3-Panel Agent UI)
+[Emerson EsiGen Copilot AI Workstation] (FastAPI + 3-Panel UI + Cosmos DB Cloud Sessions & Feedback)
 ```
 
 ### 2.1 Knowledge Base Inventory & Specialized Portfolios
@@ -76,10 +76,9 @@ Located in `emerson_products_knowledge_base/` and `data/emerson_midstream/`:
 - **Total Knowledge Base Assets**: 353 verified official documents and specification sheets.
 - **Indexed Chunks**: **2,025 high-dimensional vectors (3072-dim)** in ChromaDB.
 
-### 2.2 Dual Embedding Pipeline & Persistent Caching
-- **Model**: `models/gemini-embedding-001` (Output Dimension: 3072).
-- **Key Rotation**: Automatic failover across a 3-key pool on HTTP 429 quota exhaustion.
-- **Persistent Cache**: `embeddings_cache.json` (77.4 MB) caches all 2,217 vectors to guarantee instant reloads without redundant API overhead.
+### 2.2 Cloud & Local Dual-Provider Vector Pipeline
+- **Primary Cloud Vector Store**: **Azure Cosmos DB for NoSQL** (`esigen_db.emerson_chunks`, Lifetime Free Tier `400 RU/s`) using `diskANN` cosine indexing over **2,025** 3072-dimensional **`text-embedding-3-large`** vectors (`reembed_azure_cosmos.py`), plus `esigen_activity` (`400 RU/s`) for cloud session history and feedback telemetry.
+- **Local Fallback Vector Store**: **ChromaDB** (`emerson_vector_db/`, `2,025` chunks) with Gemini multi-key rotation (`GEMINI_API_KEY_1..3`) when `LLM_PROVIDER=gemini` / `VECTOR_STORE=chroma`.
 
 ---
 
@@ -101,10 +100,10 @@ To prevent generic boilerplate template dumping, the LLM prompt is engineered to
 
 ## 4. Enterprise Guardrails & Anti-Hallucination
 
-1. **Vector Similarity Relevancy Gate**: Unrelated or out-of-context queries (e.g. cake recipes, general coding, sports) with cosine similarity below `0.58` are rejected before LLM synthesis, returning a polite guardrail notice. Conversational follow-ups on active Emerson products are safely recognized and permitted.
-2. **Strict Zero-Hallucination Policy**: The LLM answers using ONLY verified technical facts from retrieved Emerson documents. If a specific parameter (e.g. operating temperature, custom cable part number) is not documented, the agent explicitly states: *"The official Emerson documentation in the knowledge base does not specify [detail]"*.
-3. **Domain Scope Restriction**: Rejects inquiries outside Emerson Automation Solutions.
-4. **Think Before Answering**: Enforces multi-step internal verification (relevance check, fact extraction, anti-hallucination verification) before output generation.
+1. **Vector Similarity Relevancy Gate**: Out-of-context queries (e.g., cake recipes, general coding, sports) below the calibrated cosine similarity threshold (`0.42` for Azure `text-embedding-3-large`, `0.58` for Gemini) with no active Emerson product match are rejected before LLM synthesis, returning a structured guardrail notice.
+2. **Strict Zero-Hallucination & Anti-Extrapolation Policy**: The LLM answers using ONLY verified technical facts explicitly present in the retrieved Emerson documents. If a specific parameter is not documented, the agent explicitly states: *"The official Emerson documentation in the knowledge base does not specify [detail]"*.
+3. **Domain Scope Restriction & Category Filtering**: Filters out unrelated domains and rejects inquiries outside Emerson's Midstream Software and Energy Transportation portfolios.
+4. **Stream & Output Scrubbing**: Both `clean_llm_response` and the live SSE token buffer strip internal `<thought>` scratchpads and `[Evidence N]` / `【Evidence N】` markers before rendering.
 
 ---
 
@@ -112,44 +111,48 @@ To prevent generic boilerplate template dumping, the LLM prompt is engineered to
 
 ### 5.1 3-Panel Copilot / ChatGPT Workstation Architecture
 The user interface has been transformed into a modern, classic industrial 3-panel agent workstation:
-1. **Left Sidebar (Session History Log & Product Explorer)**:
-   - **Session History Log**: Chronologically grouped past inquiries stored in `localStorage`, with one-click session restore, inquiry search, and deletion.
+1. **Left Sidebar (Cloud-Synced Session History Log & Product Explorer)**:
+   - **Session History Log**: Chronologically grouped past inquiries cached in `localStorage` and synchronized to **Azure Cosmos DB** (`GET/POST/DELETE /api/sessions`), with one-click session restore, inquiry search, and deletion.
    - **`+ New Chat` Action**: Instant session reset (`Ctrl+K`).
    - **Product Explorer**: Quick-launch navigation buttons for key assets (DeltaV FB3000 RTU, FloBoss S600+, PipelineManager RTTM, PipelineStudio, OpenEnterprise SCADA, Rosemount GCs).
-   - **Live System Status**: Active vector DB status (1,370 Chunks), active model, and zero-hallucination compliance.
 
-2. **Middle Main Interface (Conversation Hub & Query Dock)**:
-   - **Header Bar**: Session title, panel collapse toggles, domain badges (`Midstream Software` & `Energy Transportation`), and clear thread button.
-   - **Welcome Hero Viewport**: Clean Emerson corporate banner with 4 structured starter inquiry cards covering RTUs, custody transfer, RTTM leak detection, and hydraulic simulation.
-   - **Conversation Stream**: User inquiry bubbles, assistant technical responses rendered in rich GitHub-style Markdown (tables, specifications, lists), one-click copy, and helpfulness feedback.
-   - **Sticky Query Dock**: Suggested follow-up prompt chips (`Tell me more`, `Communications & Ports`, `Power & Temperature`, `Certifications`), auto-resizing multi-line textarea (`Enter` to send, `Shift+Enter` for newline), and strict guardrail disclaimer.
+2. **Middle Main Interface (SSE Streaming Conversation Hub & Query Dock)**:
+   - **Real-Time SSE Streaming**: Streams tokens word-by-word via `POST /api/chat/stream` directly from Microsoft Foundry `gpt-oss-120b`.
+   - **Inline Clickable Citations**: Bracketed part-number references (e.g., `[D301862X012]`) render as clickable pills opening the corresponding datasheet.
+   - **Cloud Feedback Logging**: Thumbs-up/down controls (`POST /api/feedback`) persist quality telemetry to Cosmos DB (`esigen_activity`).
 
-3. **Right Sidebar (Grounding, Evidence & Sources Inspector)**:
-   - **Active Product & Domain Badge**: Automatically identifies active product (e.g. `FloBoss™ S600+ Flow Computer`) and domain.
-   - **Grounding Confidence Meter**: Real-time vector similarity score and visual progress bar (e.g. `98.2% Match`).
-   - **Cited Document Cards**: Document type badge, similarity percentage, excerpt snippet, and direct link to open the official local PDF or Markdown spec sheet in a new tab (`/knowledge_base/...`).
-   - **Guardrail Verification Audit**: Real-time checklist confirming domain constraint, zero general knowledge extrapolation, and document traceability.
+3. **Right Sidebar (Smart Topic-Grouped Brochures & Docs Scroller)**:
+   - **Topic-Grouped Image Persistence**: Consecutive follow-up turns on the same product keep the product schematic/photo constant (preventing duplicate images) while updating `OFFICIAL BROCHURES & MANUALS` only when source documents change; switching to a new product appends a new block below in the scroller.
+   - **Collapsible Source Drawer**: Surfaces the single most relevant official document card directly while hiding extra citations under a `▾ View X more sources` drawer.
 
 ---
 
-## 6. Verification & Automated Test Results
+## 6. Verification & Automated Evaluation Results
 
-The automated test suite ([`test_suite.py`](file:///c:/Users/saiva/Downloads/EsiGen/test_suite.py)) tests retrieval accuracy, parameter extraction, guardrail enforcement, anti-hallucination, and conversational follow-ups.
-
-### Test Execution Summary:
+### 6.1 Integration Test Suite (`test_suite.py`) — 6/6 Passing
+Executed against the live **Microsoft Foundry (`gpt-oss-120b` + `text-embedding-3-large`) + Azure Cosmos DB** stack:
 ```text
 ================================================================================
 FINAL TEST SUMMARY REPORT
 ================================================================================
-TEST-1   | ✓ PASS | Latency:  9.99s | Sources: 5  | Hardware Technical Specs (DeltaV FB3000 RTU)
-TEST-2   | ✓ PASS | Latency:  7.60s | Sources: 5  | Software Algorithms (DeltaV PipelineManager Leak Detection)
-TEST-3   | ✓ PASS | Latency:  7.29s | Sources: 5  | Industrial Energy Analytics (Emerson Energy Manager)
-TEST-4   | ✓ PASS | Latency:  0.70s | Sources: 0  | Guardrail Filter: Out-of-Scope Query (Blocked Recipe)
-TEST-5   | ✓ PASS | Latency:  5.56s | Sources: 5  | Anti-Hallucination: Fictitious Quantum Specs (Refused)
-TEST-6   | ✓ PASS | Latency:  8.32s | Sources: 5  | Conversational Follow-up: 'tell me more' (Elaborated)
+TEST-1   | ✓ PASS | Latency:  7.55s | Sources: 2  | Hardware Technical Specs (DeltaV FB3000 RTU)
+TEST-2   | ✓ PASS | Latency:  6.45s | Sources: 2  | Software Algorithms (DeltaV PipelineManager Leak Detection)
+TEST-3   | ✓ PASS | Latency:  6.15s | Sources: 2  | Pipeline Simulation (PipelineStudio Hydraulic Simulator)
+TEST-4   | ✓ PASS | Latency:  2.88s | Sources: 0  | Guardrail Filter: Out-of-Scope Query
+TEST-5   | ✓ PASS | Latency:  5.75s | Sources: 1  | Anti-Hallucination: Fictitious Specifications
+TEST-6   | ✓ PASS | Latency:  8.27s | Sources: 2  | Conversational Follow-up: 'tell me more'
 ================================================================================
 All tests passed successfully! The agent is certified for Emerson deployment.
 ```
+
+### 6.2 30-Question Automated RAG Evaluation (`evaluate_rag.py`)
+Evaluated across 30 domain questions using LLM-as-a-Judge (`EVALUATION_REPORT.md`) and exported to `foundry_eval_dataset.jsonl` for Microsoft Foundry's Evaluation portal:
+- **Overall Pass Rate**: **90.0% (27/30)**
+- **Average Groundedness**: **4.67 / 5.0**
+- **Average Relevance**: **4.70 / 5.0**
+- **Zero-Hallucination Rate**: **93.3%**
+- **Guardrail Block Accuracy**: **100.0%**
+- **Mean End-to-End Latency**: **5.91s**
 
 ---
 

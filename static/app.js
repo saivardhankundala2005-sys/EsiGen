@@ -354,7 +354,10 @@ function appendUserBubble(text, shouldScroll = true) {
 }
 
 function renderMarkdownWithCitations(markdownText, sourceDetails = [], isStreaming = false) {
-    let html = marked.parse(markdownText || "");
+    let cleanedText = (markdownText || "")
+        .replace(/\s*[【\[\(]\s*(?:Retrieved\s+)?(?:Evidence|Source)\s*\d+(?:\s*[,;\-–]\s*\d+)*\s*[】\]\)]/gi, "")
+        .replace(/[ \t]+([.,;:!?])/g, "$1");
+    let html = marked.parse(cleanedText);
     const sourceMap = new Map();
     (sourceDetails || []).forEach(src => {
         const docId = (src.doc_id || "").trim().toUpperCase();
@@ -677,8 +680,8 @@ function generateSessionTitle(query) {
 // 4. RIGHT SIDEBAR: CONTINUOUS BROCHURES, SCHEMATICS & HISTORY SCROLLER
 // =========================================================================
 
-function getProductMedia(product, query) {
-    const combined = ((product || "") + " " + (query || "")).toLowerCase();
+function getProductMedia(product, query, primarySourceTitle = "") {
+    const combined = ((product || "") + " " + (query || "") + " " + (primarySourceTitle || "")).toLowerCase();
     
     if (combined.includes("operations management") || combined.includes("midstream software") || combined.includes("midstream solutions")) {
         return {
@@ -814,21 +817,9 @@ function toggleExtraSources(turnId, extraCount) {
     }
 }
 
-function createInspectorTurnElement(turn, turnIndex) {
-    const turnId = turn.turnId || `turn_${turnIndex}`;
-    const media = getProductMedia(turn.active_product, turn.query);
-    const sources = deduplicateSourceDetails(turn.source_details || []);
-    
-    const turnDiv = document.createElement("div");
-    turnDiv.className = "inspector-turn-block";
-    turnDiv.id = `turnBlock_${turnId}`;
-
-    const querySummary = turn.query 
-        ? (turn.query.length > 36 ? turn.query.substring(0, 34) + "..." : turn.query) 
-        : media.title;
-
+function buildSourcesSectionHtml(sources, blockId) {
     let sourcesHtml = "";
-    if (sources.length === 0) {
+    if (!sources || sources.length === 0) {
         sourcesHtml = `
             <div class="empty-sources-msg" style="padding: 10px; font-size: 0.74rem;">
                 <span>No specific brochures cited for this inquiry turn.</span>
@@ -838,15 +829,15 @@ function createInspectorTurnElement(turn, turnIndex) {
         const mainSource = sources[0];
         const extraSources = sources.slice(1);
         const mainCardHtml = createSourceCardHtml(mainSource);
-        
+
         let extraHtml = "";
         if (extraSources.length > 0) {
             const extraCardsHtml = extraSources.map(s => createSourceCardHtml(s)).join("");
             extraHtml = `
-                <div class="extra-sources-drawer" id="extraSources_${turnId}" style="display: none;">
+                <div class="extra-sources-drawer" id="extraSources_${blockId}" style="display: none;">
                     ${extraCardsHtml}
                 </div>
-                <button type="button" class="btn-toggle-more-sources" id="btnToggle_${turnId}" onclick="toggleExtraSources('${turnId}', ${extraSources.length})">
+                <button type="button" class="btn-toggle-more-sources" id="btnToggle_${blockId}" onclick="toggleExtraSources('${blockId}', ${extraSources.length})">
                     <span class="toggle-icon">▾</span>
                     <span class="toggle-text">View ${extraSources.length} more source${extraSources.length > 1 ? 's' : ''}</span>
                 </button>
@@ -860,6 +851,43 @@ function createInspectorTurnElement(turn, turnIndex) {
             </div>
         `;
     }
+
+    return `
+        <div class="section-title-row">
+            <span class="section-heading">OFFICIAL BROCHURES & MANUALS</span>
+            <span class="badge-count">${sources.length}</span>
+        </div>
+        ${sourcesHtml}
+    `;
+}
+
+function getMediaTopicKey(media) {
+    return `${(media.imgUrl || "").toLowerCase()}|${(media.title || "").toLowerCase()}`;
+}
+
+function getSourcesSignature(sources) {
+    return (sources || []).map(s => (s.doc_id || s.title || s.url || "").toLowerCase().trim()).join("|");
+}
+
+function createInspectorTurnElement(turn, turnIndex) {
+    const turnId = turn.turnId || `turn_${turnIndex}`;
+    const sources = deduplicateSourceDetails(turn.source_details || []);
+    const primaryTitle = sources.length > 0 ? sources[0].title : "";
+    const media = getProductMedia(turn.active_product, turn.query, primaryTitle);
+    const mediaKey = getMediaTopicKey(media);
+
+    const turnDiv = document.createElement("div");
+    turnDiv.className = "inspector-turn-block";
+    turnDiv.id = `turnBlock_${turnId}`;
+    turnDiv.dataset.blockId = turnId;
+    turnDiv.dataset.mediaKey = mediaKey;
+    turnDiv.dataset.sourceSig = getSourcesSignature(sources);
+    turnDiv.dataset.firstTurn = String(turnIndex);
+    turnDiv.dataset.turnIndices = `,${turnIndex},`;
+
+    const querySummary = turn.query
+        ? (turn.query.length > 36 ? turn.query.substring(0, 34) + "..." : turn.query)
+        : media.title;
 
     turnDiv.innerHTML = `
         <div class="inspector-turn-header">
@@ -877,15 +905,62 @@ function createInspectorTurnElement(turn, turnIndex) {
             <div class="schematic-caption">${escapeHtml(media.caption)}</div>
         </div>
         <div class="inspector-turn-sources">
-            <div class="section-title-row">
-                <span class="section-heading">OFFICIAL BROCHURES & MANUALS</span>
-                <span class="badge-count">${sources.length}</span>
-            </div>
-            ${sourcesHtml}
+            ${buildSourcesSectionHtml(sources, turnId)}
         </div>
     `;
 
     return turnDiv;
+}
+
+function upsertOrAppendInspectorTurn(feed, turnData, turnIndex) {
+    const sources = deduplicateSourceDetails(turnData.source_details || []);
+    const primaryTitle = sources.length > 0 ? sources[0].title : "";
+    const media = getProductMedia(turnData.active_product, turnData.query, primaryTitle);
+    const mediaKey = getMediaTopicKey(media);
+    const lastBlock = feed.lastElementChild && feed.lastElementChild.classList.contains("inspector-turn-block")
+        ? feed.lastElementChild
+        : null;
+
+    // If an unverified/out-of-scope guardrail turn occurs after a valid product, leave the panel untouched
+    const isOutOfScopeTurn = !turnData.active_product && sources.length === 0;
+    if (lastBlock && isOutOfScopeTurn) {
+        return lastBlock;
+    }
+
+    // If continuing on the same product/topic, keep the existing image constant and update source files only if changed
+    if (lastBlock && lastBlock.dataset.mediaKey === mediaKey) {
+        const blockId = lastBlock.dataset.blockId || `turn_${turnIndex}`;
+        const firstTurn = lastBlock.dataset.firstTurn || String(turnIndex);
+        const existingIndices = lastBlock.dataset.turnIndices || `,${firstTurn},`;
+        if (!existingIndices.includes(`,${turnIndex},`)) {
+            lastBlock.dataset.turnIndices = `${existingIndices}${turnIndex},`;
+        }
+
+        const badgeEl = lastBlock.querySelector(".inspector-turn-badge");
+        if (badgeEl) {
+            badgeEl.textContent = firstTurn === String(turnIndex) ? `Inquiry #${turnIndex}` : `Inquiry #${firstTurn}–#${turnIndex}`;
+        }
+        const queryEl = lastBlock.querySelector(".inspector-turn-query");
+        if (queryEl && turnData.query) {
+            const summary = turnData.query.length > 36 ? turnData.query.substring(0, 34) + "..." : turnData.query;
+            queryEl.textContent = summary;
+            queryEl.title = turnData.query;
+        }
+
+        const newSig = getSourcesSignature(sources);
+        if (sources.length > 0 && newSig !== (lastBlock.dataset.sourceSig || "")) {
+            const sourcesEl = lastBlock.querySelector(".inspector-turn-sources");
+            if (sourcesEl) {
+                sourcesEl.innerHTML = buildSourcesSectionHtml(sources, blockId);
+                lastBlock.dataset.sourceSig = newSig;
+            }
+        }
+        return lastBlock;
+    }
+
+    const el = createInspectorTurnElement(turnData, turnIndex);
+    feed.appendChild(el);
+    return el;
 }
 
 function appendTurnToInspector(turnData, turnIndex, shouldScroll = true) {
@@ -896,15 +971,11 @@ function appendTurnToInspector(turnData, turnIndex, shouldScroll = true) {
     if (emptyMsg) emptyMsg.style.display = "none";
     if (!feed) return;
 
-    const el = createInspectorTurnElement(turnData, turnIndex);
-    feed.appendChild(el);
+    const targetEl = upsertOrAppendInspectorTurn(feed, turnData, turnIndex);
 
-    if (shouldScroll && scrollContainer) {
+    if (shouldScroll && scrollContainer && targetEl) {
         setTimeout(() => {
-            scrollContainer.scrollTo({
-                top: scrollContainer.scrollHeight,
-                behavior: "smooth"
-            });
+            targetEl.scrollIntoView({ behavior: "smooth", block: "end" });
         }, 60);
     }
 }
@@ -945,8 +1016,7 @@ function renderSessionInspector(session) {
 
     if (emptyMsg) emptyMsg.style.display = "none";
     turns.forEach((turn, idx) => {
-        const el = createInspectorTurnElement(turn, idx + 1);
-        feed.appendChild(el);
+        upsertOrAppendInspectorTurn(feed, turn, idx + 1);
     });
 
     if (scrollContainer) {
@@ -977,7 +1047,8 @@ function focusInspectorSources(turnIndex) {
         toggleInspector();
     }
     if (turnIndex) {
-        const turnEl = document.getElementById(`turnBlock_turn_${turnIndex}`) || 
+        const turnEl = document.querySelector(`[data-turn-indices*=",${turnIndex},"]`) ||
+                       document.getElementById(`turnBlock_turn_${turnIndex}`) ||
                        document.querySelector(`.inspector-turn-block:nth-child(${turnIndex})`);
         if (turnEl) {
             turnEl.scrollIntoView({ behavior: "smooth", block: "start" });

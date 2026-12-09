@@ -100,7 +100,11 @@ def clean_llm_response(text):
         filtered_lines.append(line)
         
     cleaned = "\n".join(filtered_lines).strip()
-    return cleaned if cleaned else text.strip()
+    cleaned = cleaned if cleaned else text.strip()
+    # Strip any leaked internal chunk citation markers like [Evidence 1] or 【Evidence 4】
+    cleaned = re.sub(r'\s*[【\[\(]\s*(?:Retrieved\s+)?(?:Evidence|Source)\s*\d+(?:\s*[,;\-–]\s*\d+)*\s*[】\]\)]', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'[ \t]+([.,;:!?])', r'\1', cleaned)
+    return cleaned.strip()
 
 def embed_query_azure(query_text, retries=2):
     if not AZURE_FOUNDRY_ENDPOINT or not AZURE_FOUNDRY_API_KEY:
@@ -266,6 +270,7 @@ def stream_azure_foundry_response(prompt):
             )
             with urllib.request.urlopen(req, context=CTX, timeout=90) as resp:
                 in_thought = False
+                bracket_buf = ""
                 for raw_line in resp:
                     line = raw_line.decode("utf-8", errors="ignore").strip()
                     if not line or not line.startswith("data:"):
@@ -291,8 +296,32 @@ def stream_azure_foundry_response(prompt):
                             delta = delta.split("</thought>", 1)[-1]
                         else:
                             continue
-                    if delta:
-                        yield delta
+                    if not delta:
+                        continue
+                    bracket_buf += delta
+                    # Hold trailing partial bracket markers so 【Evidence 1】 / [Evidence 2] never flashes during streaming
+                    last_open = max(bracket_buf.rfind("["), bracket_buf.rfind("【"))
+                    last_close = max(bracket_buf.rfind("]"), bracket_buf.rfind("】"))
+                    if last_open > last_close and len(bracket_buf) - last_open <= 28:
+                        continue
+                    cleaned_out = re.sub(
+                        r'\s*[【\[]\s*(?:Retrieved\s+)?(?:Evidence|Source)\s*\d+(?:\s*[,;\-–]\s*\d+)*\s*[】\]]',
+                        '',
+                        bracket_buf,
+                        flags=re.IGNORECASE
+                    )
+                    bracket_buf = ""
+                    if cleaned_out:
+                        yield cleaned_out
+                if bracket_buf:
+                    cleaned_tail = re.sub(
+                        r'\s*[【\[]\s*(?:Retrieved\s+)?(?:Evidence|Source)\s*\d+(?:\s*[,;\-–]\s*\d+)*\s*[】\]]',
+                        '',
+                        bracket_buf,
+                        flags=re.IGNORECASE
+                    )
+                    if cleaned_tail:
+                        yield cleaned_tail
                 return
         except urllib.error.HTTPError as e:
             if e.code == 400 and include_effort:
@@ -864,7 +893,7 @@ class EmersonProductAgent:
                 url = "#"
             
             doc_tag = f"Doc ID: {raw_doc_id}, " if raw_doc_id else ""
-            context_str += f"\n--- RETRIEVED EVIDENCE {i}: {title} ({doc_tag}Category: {category}, Type: {doc_type}) ---\n"
+            context_str += f"\n--- SOURCE DOCUMENT: {title} ({doc_tag}Category: {category}, Type: {doc_type}) ---\n"
             context_str += item["text"] + "\n"
 
             title_key = re.sub(r'[^a-z0-9]', '', title.lower())
@@ -938,7 +967,8 @@ CRITICAL OPERATIONAL GUARDRAILS & ANTI-HALLUCINATION RULES:
    - Output ONLY the final customer-facing response.
    - NEVER output internal thoughts, scratchpad, reasoning notes, or phrases like "*Wait*, I should check...", "Let me check...", or "Step 1:".
    - Strictly prohibit any chain-of-thought, reasoning steps, or meta-commentary in the output. Go straight into the verified answer.
-   - When citing technical facts from a retrieved evidence block that lists a Doc ID (e.g., D301862X012, D351555X012), cite it inline in square brackets like `[D301862X012]`.
+   - NEVER write `[Evidence 1]`, `【Evidence 2】`, `[Source 1]`, `(Evidence 1)`, or any numbered evidence/chunk markers in your answer.
+   - Only when a source document explicitly lists an official Emerson part-number Doc ID (e.g., `D301862X012`, `D351555X012`), you may cite it inline in square brackets like `[D301862X012]`. Otherwise, state facts cleanly without bracketed chunk citations.
 
 4. INTELLIGENT INTENT INTERPRETATION:
    Analyze the user's specific intent and conversation history:

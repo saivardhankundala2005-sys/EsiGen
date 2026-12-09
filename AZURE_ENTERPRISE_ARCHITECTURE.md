@@ -1,21 +1,23 @@
 # Emerson EsiGen — Technical Stack & Microsoft Enterprise Alternatives
 ## Architectural Blueprint & Migration Guide for the Microsoft Cloud & AI Ecosystem
 
-**Document Reference**: `ESI-GEN-MSFT-ARCH-2026-V1`  
+**Document Reference**: `ESI-GEN-MSFT-ARCH-2026-V2`  
 **Target Enterprise**: Emerson Automation Solutions (Hyderabad / St. Louis)  
-**Domains**: Midstream Software Solutions, Energy Transportation Solutions, DeltaV™ Automation Systems  
+**Domains**: Midstream Software Solutions & Energy Transportation Solutions  
 **Author**: Emerson EsiGen AI Engineering Team  
-**Date**: November 2026  
+**Date**: December 2026  
 
 ---
 
 ## 1. Executive Summary & Enterprise Context
 
-**EsiGen** is an AI-powered engineering product advisor and Retrieval-Augmented Generation (RAG) assistant designed for Emerson Automation Solutions. It retrieves, structures, and synthesizes technical specifications across Emerson's midstream software (DeltaV PipelineManager™, PipelineStudio™, SchedulingManager, TerminalManager) and energy transportation hardware (DeltaV FB3000 RTU, FloBoss™ S600+, ROC800, OpenEnterprise SCADA, Rosemount Gas Chromatographs).
+**EsiGen** is an AI-powered engineering product advisor and Retrieval-Augmented Generation (RAG) assistant designed for Emerson Automation Solutions. It retrieves, structures, and synthesizes technical specifications across Emerson's midstream software (DeltaV PipelineManager™, PipelineStudio™, SchedulingManager, TerminalManager, O2CManager) and energy transportation hardware (DeltaV FB3000 RTU, FloBoss™ S600+, ROC800, OpenEnterprise SCADA, ControlWave, DL8000).
 
-Across global industrial operations, **Emerson Electric Co.** standardizes on the **Microsoft Enterprise Ecosystem** (Microsoft Azure, Azure AI, Microsoft 365, Microsoft Entra ID, Microsoft Fabric, and Windows Server-based DeltaV distributed control systems).
+Across global industrial operations, **Emerson Electric Co.** standardizes on the **Microsoft Enterprise Ecosystem** (Microsoft Azure, Microsoft Foundry, Microsoft 365, Microsoft Entra ID, and Windows Server-based DeltaV distributed control systems).
 
-This document provides a comprehensive mapping of every model, library, framework, and tool used to build EsiGen alongside its **direct Microsoft Enterprise Cloud and On-Premise alternative**. It outlines how EsiGen can seamlessly transition from its current lightweight developer stack into an enterprise-hardened, zero-trust, Azure-native architecture.
+> **Current Live Status (December 2026)**: **Phase 1 of the Microsoft Cloud Migration is complete and verified.** EsiGen currently runs its core AI and vector database natively on **Microsoft Foundry** (`gpt-oss-120b` with SSE streaming + `text-embedding-3-large` 3072-dim embeddings) and **Azure Cosmos DB for NoSQL** (`emerson_chunks` DiskANN vector index + `esigen_activity` cloud sessions/feedback within the Azure Lifetime Free Tier), achieving a **90.0% pass rate (4.67/5.0 Groundedness)** on the 30-question evaluation benchmark (`EVALUATION_REPORT.md`), while preserving ChromaDB/Gemini as configurable `.env` fallbacks.
+
+This document maps the initial developer stack, the **active Microsoft Foundry + Cosmos DB cloud stack**, and the **full Phase 2–3 corporate IT target architecture** (Entra ID SSO, Key Vault, Private Endpoints, Azure AI Search, Semantic Kernel, Teams Bot, and DeltaV Live WebView2).
 
 ---
 
@@ -242,11 +244,11 @@ Microsoft provides native edge solutions that map to EsiGen's capabilities:
 ## 7. Recommended 3-Phase Migration Roadmap for Emerson
 
 ```
-Phase 1: Hybrid Azure AI Migration (Quick Wins)
-Duration: 2-3 Weeks
-• Replace Gemini API with Azure OpenAI (gpt-4o-mini & text-embedding-3-large)
-• Migrate from ChromaDB to Azure AI Search with Hybrid Semantic Search
-• Secure API keys inside Azure Key Vault
+Phase 1: Cloud Azure AI & Cosmos DB Migration (COMPLETED & VERIFIED)
+• Migrated LLM generation & SSE streaming to Microsoft Foundry (gpt-oss-120b)
+• Re-embedded all 2,025 chunks with Microsoft Foundry text-embedding-3-large (3072-dim)
+• Migrated vector search (DiskANN cosine) + cloud sessions/feedback to Azure Cosmos DB Free Tier
+• Generated 30-question RAG evaluation suite & foundry_eval_dataset.jsonl (90.0% pass rate)
 
 Phase 2: Enterprise Framework & Security Hardening
 Duration: 3-4 Weeks

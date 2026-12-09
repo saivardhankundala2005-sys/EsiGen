@@ -5,22 +5,22 @@
 **System Name**: **EsiGen** (*Emerson Solutions & Systems Intelligent Generation*)  
 **Organization**: Emerson Automation Solutions  
 **Focus Portfolios**: Midstream Software Solutions & Energy Transportation Solutions  
-**Version**: 4.7 Production Architecture  
-**Date**: November 2026  
+**Version**: 5.0 Production Architecture (Microsoft Foundry + Azure Cosmos DB)  
+**Date**: December 2026  
 
 ---
 
 ## 1. High-Level System Architecture
 
-EsiGen is designed as an asynchronous, multi-tiered **Retrieval-Augmented Generation (RAG)** platform. It couples a layout-aware document ingestion pipeline, an in-memory & persistent hybrid vector store (ChromaDB), an intent-aware agent brain with reverse-chronological multi-turn conversational memory, and an authentic 3-panel corporate workstation front-end.
+EsiGen is designed as an asynchronous, multi-tiered **Retrieval-Augmented Generation (RAG)** platform running natively on **Microsoft Foundry** (`gpt-oss-120b` + `text-embedding-3-large`) and **Azure Cosmos DB for NoSQL** (`diskANN` vector search + cloud session/feedback persistence), with configurable local fallback to ChromaDB and Google Gemini. It couples a layout-aware document ingestion pipeline, a product-filtered hybrid retrieval engine (`top_k=8`), real-time SSE token streaming, and an authentic 3-panel corporate workstation front-end.
 
 ```mermaid
 flowchart TB
     subgraph ClientLayer["1. Client / Presentation Layer (Browser: localhost:8000)"]
-        Sidebar["Left Sidebar:<br/>Session History & Fast Inquiries"]
-        ChatStream["Center Viewport:<br/>Interactive Chat Stream"]
-        Inspector["Right Sidebar:<br/>Continuous Brochures & Docs Feed"]
-        StateMgr["Client State Manager:<br/>LocalStorage Persistence"]
+        Sidebar["Left Sidebar:<br/>Cloud-Synced Session History & Fast Inquiries"]
+        ChatStream["Center Viewport:<br/>SSE Streaming Chat & Clickable Citations"]
+        Inspector["Right Sidebar:<br/>Topic-Grouped Brochures & Docs Scroller"]
+        StateMgr["Client State Manager:<br/>LocalStorage + Cloud Sync"]
         Sidebar <--> StateMgr
         ChatStream <--> StateMgr
         Inspector <--> StateMgr
@@ -30,50 +30,53 @@ flowchart TB
         Router["FastAPI Application Router"]
         StaticRoute["Static Files & Knowledge Base Mount<br/>(/static, /knowledge_base)"]
         HealthEp["Health Endpoint<br/>GET /api/health"]
-        ChatEp["Chat Endpoint<br/>POST /api/chat"]
+        ChatEp["Chat & SSE Stream Endpoints<br/>POST /api/chat & /api/chat/stream"]
+        ActivityEp["Cloud Session & Feedback Routes<br/>(/api/sessions, /api/feedback)"]
         Router --> StaticRoute
         Router --> HealthEp
         Router --> ChatEp
+        Router --> ActivityEp
     end
 
     subgraph AgentLayer["3. Agentic Brain & Orchestrator (agent.py)"]
         QueryNorm["Query Normalizer & Spell Fixer"]
         TurnMemory["Reverse-Chronological Multi-Turn Memory<br/>(Turn N-1 First)"]
         IntentClassifier["Intent & Follow-Up Classifier<br/>(is_followup_query)"]
-        GuardrailFilter["Domain Boundary & Guardrail Filter<br/>(Min Sim Threshold: 0.58)"]
-        HybridEngine["Hybrid Retrieval Engine<br/>(Semantic Vectors + Keyword Dictionary)"]
-        CanonicalResolver["Canonical Document Title Resolver<br/>(Deduplicates & Maps D301... IDs)"]
-        PromptSynth["Strict Zero-Hallucination Prompt Synthesizer"]
+        GuardrailFilter["Domain Boundary & Guardrail Filter<br/>(Azure: 0.42 | Gemini: 0.58)"]
+        HybridEngine["Product-Filtered Hybrid Retrieval<br/>(Cosine VectorDistance + Spec Overlap Boost)"]
+        CanonicalResolver["Canonical Document Title Resolver<br/>(Verified D301/D352 IDs & Deduplication)"]
+        PromptSynth["Zero-Hallucination Prompt Synthesizer<br/>(+ Stream & Evidence Tag Scrubber)"]
     end
 
-    subgraph StorageLayer["4. Vector Store & Knowledge Base"]
-        ChromaStore["ChromaDB Collection: 'emerson_product_catalog'<br/>(2,025 Vectors, Cosine Distance, HNSW)"]
-        EmbedCache["Embedding Cache File<br/>(embeddings_cache.json, 122MB)"]
-        DocRepo["Document Repository<br/>(17+ Official PDFs & Markdown Hubs)"]
+    subgraph StorageLayer["4. Cloud & Local Vector / Activity Stores"]
+        CosmosVec["Azure Cosmos DB: 'esigen_db.emerson_chunks'<br/>(2,025 Vectors, 3072-dim, DiskANN Cosine, 400 RU/s)"]
+        CosmosAct["Azure Cosmos DB: 'esigen_db.esigen_activity'<br/>(Cloud Sessions & Feedback, 400 RU/s)"]
+        ChromaFallback["Local ChromaDB Fallback<br/>(emerson_vector_db/, 2,025 Chunks)"]
+        DocRepo["Document Repository<br/>(Official PDFs & Markdown Hubs)"]
     end
 
-    subgraph ModelLayer["5. Foundation Models & Quota Resilience Layer"]
-        KeyRotator["Automated API Key Rotation Pool<br/>(API_KEYS: Key 1, 2, 3...)"]
-        EmbedModel["Embedding Engine<br/>models/gemini-embedding-2 / text-embedding-004"]
-        GenModel["Generation Engine<br/>gemini-2.5-flash (Fallback: 1.5-flash, 2.0-flash)"]
+    subgraph ModelLayer["5. Microsoft Foundry & Fallback Model Layer"]
+        EmbedModel["Embedding Engine<br/>Azure text-embedding-3-large (3072-dim)<br/>(Fallback: Gemini Embedding 2)"]
+        GenModel["Generation & Streaming Engine<br/>Microsoft Foundry gpt-oss-120b (SSE)<br/>(Fallback: Gemini Key Rotation Pool)"]
     end
 
     %% Flow connections
-    ChatStream -->|"JSON { query, history, top_k }"| ChatEp
+    ChatStream -->|"POST /api/chat/stream"| ChatEp
+    StateMgr <-->|"Sync Sessions & Feedback"| ActivityEp
+    ActivityEp <--> CosmosAct
     ChatEp --> QueryNorm
     QueryNorm --> TurnMemory
     TurnMemory --> IntentClassifier
     IntentClassifier --> HybridEngine
-    HybridEngine <-->|"Dense Cosine Query"| ChromaStore
+    HybridEngine <-->|"VectorDistance() Query"| CosmosVec
+    HybridEngine -.->|"Local Fallback"| ChromaFallback
     HybridEngine --> GuardrailFilter
     GuardrailFilter --> CanonicalResolver
     CanonicalResolver --> PromptSynth
-    PromptSynth -->|"Prompt with Verified Chunks"| GenModel
-    KeyRotator -.->|"Rotates on HTTP 429"| EmbedModel
-    KeyRotator -.->|"Rotates on HTTP 429"| GenModel
-    GenModel -->|"Verified Answer"| ChatEp
-    ChatEp -->|"JSON { answer, source_details, active_product }"| ChatStream
-    ChatStream -->|"Updates UI & Appends Turn"| Inspector
+    PromptSynth -->|"Grounded Context + Prompt"| GenModel
+    GenModel -->|"SSE Token Stream"| ChatEp
+    ChatEp -->|"SSE { meta, token, done }"| ChatStream
+    ChatStream -->|"Updates UI & Topic-Grouped Inspector"| Inspector
 ```
 
 ---
@@ -97,34 +100,26 @@ The front-end is built as a zero-dependency, ultra-fast, responsive 3-panel ente
      - `Brochures & Documents (N)`: Triggers automatic scroll in the right panel directly to the cited documentation for that turn.
      - `Helpful? 👍 / 👎`: Real-time user feedback telemetry.
 3. **Right Sidebar: Continuous Brochures & Docs Scroller (`appInspector`)**:
-   - **Continuous History Feed (`inspector-feed`)**: Chronologically appends an `Inquiry #N` turn block for every user query, allowing engineers to scroll up and down to review previous technical drawings and cited brochures across the entire session.
-   - **Authentic Product Diagrams & Schematics**: High-resolution Emerson hardware drawings and network topologies with click-to-zoom capability (FB3000 modular rack, FloBoss fiscal metering skid, PipelineStudio transient hydraulic topology, PipelineManager RTTM acoustic leak monitoring).
-   - **Collapsible Sources Architecture**:
-     - **Main Source**: Displays the single most relevant official data sheet / specification manual directly.
-     - **Extra Sources Drawer**: Any additional sources ($2, 3, 4\dots$) are collapsed inside an `extra-sources-drawer`.
-     - **Toggle Button**: `▾ View X more sources` / `▴ Show fewer sources` allows engineers to inspect deeper literature without cluttering the viewport.
-4. **Client State Engine**:
-   - Persists all conversation turns, messages, active products, and citation metadata inside `localStorage`.
-   - Restores sessions instantly upon page reload with zero loss of conversation state.
+   - **Smart Topic-Grouped Brochures & Docs Scroller (`appInspector`)**:
+     - **Same-Topic Image Persistence**: When consecutive queries continue on the same product topic (`upsertOrAppendInspectorTurn`), the existing product image stays constant while `OFFICIAL BROCHURES & MANUALS` updates only if the cited document signature changes.
+     - **New-Topic Append**: Switching to a different Emerson product appends a new block below with the new product schematic and sources, keeping earlier blocks scrollable.
+     - **Out-of-Scope Isolation**: Unverified guardrail notices preserve the active product panel without inserting unrelated fallback images.
+     - **Collapsible Sources Drawer**: Displays 1 main specification sheet and collapses extra citations (`2, 3, 4...`) inside an `extra-sources-drawer` toggle.
+4. **Dual State Persistence**:
+   - Synchronizes sessions and thumbs-up/down feedback to **Azure Cosmos DB (`esigen_activity`)** via `/api/sessions` and `/api/feedback` alongside fast browser `localStorage` caching.
 
 ---
 
 ### Layer 2: API Gateway & Network Interface Layer (`server.py`)
-Built on top of Python's **FastAPI** framework and served via **Uvicorn** (ASGI).
+Built on **FastAPI** and served via **Uvicorn** (ASGI), including `CosmosActivityStore` for cloud persistence:
 
 1. **Endpoints**:
    - `GET /`: Serves the primary workstation portal `index.html`.
-   - `GET /api/health`: Health probe reporting backend readiness, total indexed vector chunks in ChromaDB ($2,025$), and verified domains.
-   - `POST /api/chat`: Primary inference route accepting:
-     ```json
-     {
-       "query": "string (required)",
-       "history": "array of prior { role, content, product } objects",
-       "top_k": 6
-     }
-     ```
-   - `/static`: Mounted directory serving cached CSS, JavaScript, and product media assets.
-   - `/knowledge_base`: Mounted directory serving direct PDF manual downloads and markdown spec sheets.
+   - `GET /api/health`: Health probe reporting readiness, indexed chunks (`2,025`), active `llm_provider` (`azure`), `embed_provider` (`azure`), `vector_store` (`cosmos`), and `cloud_sessions_enabled` (`true`).
+   - `POST /api/chat` & `POST /api/chat/stream`: Synchronous and Server-Sent Events (`text/event-stream`) inference routes (`top_k: 8`).
+   - `GET /api/sessions`, `POST /api/sessions`, `DELETE /api/sessions/{session_id}`: Cloud chat history CRUD backed by Cosmos DB.
+   - `POST /api/feedback` & `GET /api/feedback/summary`: Thumbs-up/down feedback persistence and audit summary in Cosmos DB.
+   - `/static` & `/knowledge_base`: Static UI assets and direct PDF/Markdown specification downloads.
 2. **CORS & Middleware**: Configured with permissive local origins to support cross-origin testing across local developer environments and embedded WebView2 containers.
 
 ---
@@ -315,17 +310,18 @@ EsiGen implements a multi-layer defense against AI hallucinations and invalid da
 
 | Layer | Technology | Version | Purpose in EsiGen |
 |:---|:---|:---|:---|
-| **Language Runtime** | Python | `3.11+ / 3.14` | Core backend execution runtime |
-| **Web API Framework** | FastAPI | `0.110+` | Asynchronous high-performance REST API |
+| **Language Runtime** | Python | `3.10+ / 3.14` | Core backend execution runtime |
+| **Web API Framework** | FastAPI | `0.110+` | Asynchronous REST API & SSE `StreamingResponse` |
 | **ASGI Server** | Uvicorn | `0.28+` | Lightweight production web server |
-| **Vector Database** | ChromaDB | `0.4+` | Local persistent HNSW vector database |
+| **Primary Cloud DB** | Azure Cosmos DB for NoSQL | `azure-cosmos 4.17+` | 3072-dim `diskANN` vector store (`400 RU/s`) & cloud activity (`400 RU/s`) |
+| **Local Vector Fallback** | ChromaDB | `0.4+` | Local persistent HNSW vector database (`emerson_vector_db/`) |
 | **PDF Extraction** | pypdf | `4.0+` | Multi-column PDF parsing & layout extraction |
-| **Embedding Model** | Gemini Embedding 2 / text-embedding-004 | v1beta | 3072/768-dimensional semantic embeddings |
-| **Generation Model** | Gemini 2.5 Flash | v1beta | Primary generative inference & synthesis engine |
-| **Markup Parsing** | Marked.js | `12.0+` | Client-side fast Markdown-to-HTML parsing |
-| **Front-End Core** | HTML5 / CSS3 / Vanilla JS (ES6+) | Modern | 3-panel Copilot UI, scroller feed, and state management |
-| **State Persistence**| Browser Web Storage API | LocalStorage | Stateful session tracking across reloads |
-| **Automation** | Windows Batch Script | Shell | One-click service launcher (`Start_Emerson_Agent.bat`) |
+| **Embedding Model** | Microsoft Foundry `text-embedding-3-large` | `/openai/v1` | 3072-dimensional semantic embeddings (Gemini Embedding fallback) |
+| **Generation Model** | Microsoft Foundry `gpt-oss-120b` | `/openai/v1` | Primary generative & SSE streaming engine (Gemini fallback) |
+| **Markup Parsing** | Marked.js | `12.0+` | Client-side Markdown-to-HTML + clickable `[DOC_ID]` citations |
+| **Front-End Core** | HTML5 / CSS3 / Vanilla JS (ES2022) | Modern | 3-panel Copilot UI, SSE reader, topic-grouped scroller |
+| **State Persistence** | Cosmos DB + Browser LocalStorage | Hybrid | Cross-session cloud history & feedback + instant local cache |
+| **Evaluation Suite** | `test_suite.py` & `evaluate_rag.py` | Custom | 6-test integration suite (6/6) & 30-question RAG eval (90.0% pass) |
 
 ---
 *Architecture document generated for Emerson Automation Solutions technical archives.*

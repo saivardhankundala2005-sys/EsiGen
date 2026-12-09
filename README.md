@@ -2,10 +2,11 @@
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.14-004B87?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5+-FF6F00)](https://trychroma.com)
-[![Google Gemini](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash-4285F4?logo=google&logoColor=white)](https://ai.google.dev/)
-[![Microsoft Azure Ready](https://img.shields.io/badge/Microsoft%20Azure-Enterprise%20Ready-0078D4?logo=microsoftazure&logoColor=white)](https://azure.microsoft.com/)
-[![Build Status](https://img.shields.io/badge/Test%20Suite-6%2F6%20Passing-brightgreen)](#8-testing-and-verification-framework)
+[![Microsoft Foundry](https://img.shields.io/badge/Microsoft%20Foundry-gpt--oss--120b-0078D4?logo=microsoftazure&logoColor=white)](https://ai.azure.com/)
+[![Azure Cosmos DB](https://img.shields.io/badge/Azure%20Cosmos%20DB-DiskANN%20Vector-0078D4?logo=microsoftazure&logoColor=white)](https://azure.microsoft.com/)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-Local%20Fallback-FF6F00)](https://trychroma.com)
+[![Build Status](https://img.shields.io/badge/Integration%20Tests-6%2F6%20Passing-brightgreen)](#8-testing-and-verification-framework)
+[![RAG Eval](https://img.shields.io/badge/RAG%20Eval%20Pass%20Rate-90.0%25-brightgreen)](#8-testing-and-verification-framework)
 [![License](https://img.shields.io/badge/Emerson-Internal%20Engineering-004B87)](https://www.emerson.com)
 
 **EsiGen** (*Emerson Solutions and Systems Intelligent Generation*) is an enterprise-grade AI technical product specialist and Retrieval-Augmented Generation (RAG) workstation designed for **Emerson Automation Solutions**.
@@ -40,15 +41,15 @@ EsiGen solves the problem of high-consequence technical lookups across fragmente
 
 ### Core Technology Matrix
 
-| Layer | Technology | Version / Specification | Role in System |
+| Layer | Active Production Stack | Version / Specification | Role in System |
 | :--- | :--- | :--- | :--- |
-| **Backend Runtime** | Python | 3.10 to 3.14 (Tested on 3.11, 3.14) | Core language runtime |
-| **Web Server** | FastAPI / Uvicorn | FastAPI >= 0.110.0, Uvicorn >= 0.28.0 | Asynchronous REST API, static asset mounting |
-| **Vector Store** | ChromaDB | >= 0.5.0 | Persistent local HNSW vector index in SQLite/binary files |
-| **Embeddings Model** | Gemini Embedding 2 | `models/gemini-embedding-2` (3072-dim) | Dense vector representations for queries & chunks |
-| **Generative LLM** | Gemini 2.5 Flash | `gemini-2.5-flash` (Fallbacks: 3.8, 1.5) | Grounded response synthesis under strict system prompt |
+| **Backend Runtime** | Python | 3.10 to 3.14 (Tested on 3.14) | Core language runtime |
+| **Web Server** | FastAPI / Uvicorn | FastAPI >= 0.110.0, Uvicorn >= 0.28.0 | Asynchronous REST API, SSE streaming, static asset mounting |
+| **Vector & Cloud DB** | Azure Cosmos DB for NoSQL | `azure-cosmos >= 4.7.0` (DiskANN, 400 RU/s) | Primary 3072-dim vector store (`emerson_chunks`) & cloud sessions/feedback (`esigen_activity`), with local ChromaDB fallback |
+| **Embeddings Model** | Microsoft Foundry | `text-embedding-3-large` (3072-dim) | Dense semantic vectors for queries & 2,025 chunks (Gemini Embedding fallback) |
+| **Generative LLM** | Microsoft Foundry | `gpt-oss-120b` (Global Standard) | Grounded response synthesis, SSE streaming, & RAG evaluation judge (Gemini fallback) |
 | **Document Parser** | PyPDF / BeautifulSoup4 | `pypdf >= 4.0.0`, `bs4 >= 4.12.0` | Layout-aware extraction from multi-column technical PDFs |
-| **Front-End Client** | Vanilla JavaScript / HTML5 | ECMAScript 2022, CSS Grid/Flexbox | 3-panel Copilot workstation, continuous scroller, zero build step |
+| **Front-End Client** | Vanilla JavaScript / HTML5 | ECMAScript 2022, CSS Grid/Flexbox | 3-panel Copilot workstation, SSE streaming reader, clickable `[DOC_ID]` citations, topic-grouped scroller |
 
 ---
 
@@ -93,14 +94,26 @@ EsiGen solves the problem of high-consequence technical lookups across fragmente
    ```bash
    cp .env.example .env
    ```
-   Populate `.env` with your API key:
+   Populate `.env` for **Microsoft Azure** (or set `LLM_PROVIDER=gemini`, `EMBED_PROVIDER=gemini`, `VECTOR_STORE=chroma` for local-only mode):
    ```ini
-   # Primary API key for Gemini models
-   GEMINI_API_KEY=AIzaSy...your_gemini_api_key_here
+   LLM_PROVIDER=azure
+   EMBED_PROVIDER=azure
+   VECTOR_STORE=cosmos
 
-   # Optional: Secondary keys for automated round-robin rotation on HTTP 429 quota exhaustion
-   GEMINI_API_KEY_1=AIzaSy...secondary_key_1
-   GEMINI_API_KEY_2=AIzaSy...secondary_key_2
+   # Microsoft Foundry (Azure AI Foundry)
+   AZURE_FOUNDRY_ENDPOINT=https://your-foundry-resource.services.ai.azure.com/openai/v1
+   AZURE_FOUNDRY_API_KEY=your_foundry_api_key_here
+   AZURE_FOUNDRY_DEPLOYMENT=gpt-oss-120b
+   AZURE_FOUNDRY_EMBED_DEPLOYMENT=text-embedding-3-large
+
+   # Azure Cosmos DB (Lifetime Free Tier)
+   COSMOS_ENDPOINT=https://your-cosmos-account.documents.azure.com:443/
+   COSMOS_KEY=your_cosmos_primary_key_here
+   COSMOS_DATABASE=esigen_db
+   COSMOS_CONTAINER=emerson_chunks
+
+   # Optional Gemini fallback keys
+   GEMINI_API_KEY=your_gemini_api_key_here
    ```
 
 5. **Start the Development Server**:
@@ -123,6 +136,10 @@ EsiGen solves the problem of high-consequence technical lookups across fragmente
      "status": "online",
      "agent_ready": true,
      "indexed_chunks": 2025,
+     "llm_provider": "azure",
+     "embed_provider": "azure",
+     "vector_store": "cosmos",
+     "cloud_sessions_enabled": true,
      "domains": [
        "Midstream Software Solutions",
        "Energy Transportation Solutions"
@@ -296,22 +313,21 @@ The front end is located in `static/` and requires no node modules or build comp
 
 ### 6.1 Three-Panel Layout Breakdown
 1. **Left Sidebar (`#sidebar`)**:
-   - Inquiry history list with session switching.
+   - Cloud-synced inquiry history list (`GET/POST/DELETE /api/sessions`) with search filter and one-click switching.
    - Quick inquiry buttons for prominent products.
    - Domain catalog navigation tabs.
 2. **Center Viewport (`#main-chat`)**:
-   - Streaming conversational bubble stream.
-   - Interactive prompt input bar with keyboard shortcuts (Enter to send, Shift+Enter for multiline).
-   - Guardrail and confidence badges.
+   - Real-time word-by-word Server-Sent Events (SSE) token streaming (`POST /api/chat/stream`).
+   - Inline clickable `[DOC_ID]` citation pills (e.g., `[D301862X012]`) opening verified data sheets directly.
+   - Interactive prompt input bar with keyboard shortcuts (`Enter` to send, `Shift+Enter` for multiline) and cloud-logged thumbs-up/down feedback (`POST /api/feedback`).
 3. **Right Sidebar (`#media-panel` / "Brochures & Docs")**:
-   - **Continuous Scroller Feed**: Each user query appends a new turn card (`Inquiry #1`, `Inquiry #2`, etc.) rather than overwriting past turns. Users can scroll through all previous inquiries to review earlier schematics or document downloads.
-   - **Collapsible Source Drawer**: The primary most relevant specification sheet is shown expanded; supplementary citations are grouped under a toggleable `▾ View X more sources` drawer.
+   - **Smart Topic-Grouped Scroller**: Consecutive turns on the same product keep the product schematic image constant while updating cited brochures only when source documents change; switching to a new product appends a new block with its diagram and sources.
+   - **Collapsible Source Drawer**: The primary most relevant specification sheet is shown expanded; supplementary citations are grouped under a toggleable `View X more sources` drawer.
    - **High-Resolution Schematics**: Dynamically displays hardware controllers (FB3000 RTU backplane, FloBoss S600+ metering rack) and software topology diagrams.
 
-### 6.2 Client-Side State Management (`static/app.js`)
-- `conversationHistory`: Array of `{ role: "user" | "assistant", content: string }` passed with every `/api/chat` request to maintain conversational context.
-- `inquiryCount`: Incremental counter tracking independent turns in the right-side scroller feed.
-- `localStorage`: Persists conversation sessions across browser refreshes.
+### 6.2 Client-Side & Cloud State Management (`static/app.js`)
+- `conversationHistory`: Array of `{ role: "user" | "assistant", content: string }` passed with every `/api/chat/stream` request to maintain conversational context.
+- **Dual Persistence**: Fast browser `localStorage` cache synchronized with Azure Cosmos DB (`esigen_activity` container) for cross-session persistence and feedback analytics.
 
 ---
 
@@ -391,69 +407,49 @@ curl -X POST "http://127.0.0.1:8000/api/chat" \
 
 ---
 
-### 7.3 Featured Products
-```http
-GET /api/featured-products
-```
-**Response (200 OK)**:
-Returns a JSON array of curated quick-start product cards with pre-filled engineering inquiries.
+### 7.3 Streaming Chat, Cloud Sessions & Feedback
+- `POST /api/chat/stream` — Server-Sent Events (`text/event-stream`) emitting `meta`, `token`, and `done` JSON events for real-time token streaming.
+- `GET /api/sessions` / `POST /api/sessions` / `DELETE /api/sessions/{session_id}` — Cloud conversation history persistence in Azure Cosmos DB (`esigen_activity`).
+- `POST /api/feedback` / `GET /api/feedback/summary` — Thumbs-up/down quality telemetry logging and audit summary in Azure Cosmos DB.
+- `GET /api/featured-products` — Returns curated quick-start product cards with pre-filled engineering inquiries.
 
 ---
 
 ## 8. Testing and Verification Framework
 
-The automated verification suite resides in `test_suite.py`. It runs without external network dependencies beyond the configured model endpoint.
+EsiGen includes both a 6-test integration suite (`test_suite.py`) and a 30-question LLM-as-a-Judge RAG quality benchmark (`evaluate_rag.py`).
 
-### 8.1 Running the Test Suite
+### 8.1 Running Integration & Evaluation Suites
 ```bash
+# 6-case integration & guardrail verification
 python test_suite.py
+
+# 30-question RAG quality benchmark (generates EVALUATION_REPORT.md & foundry_eval_dataset.jsonl)
+python evaluate_rag.py
 ```
 
-### 8.2 Test Suite Execution Details
+### 8.2 Latest Verified Results (Microsoft Foundry + Azure Cosmos DB)
 
-```
-================================================================================
-EMERSON AUTOMATION SOLUTIONS - AGENT VERIFICATION & TEST SUITE
-================================================================================
+#### Integration Suite (`test_suite.py`) — 6/6 Passing
+- `TEST-1` (DeltaV FB3000 RTU specs): **PASS** (`7.55s`, 2 citations)
+- `TEST-2` (PipelineManager RTTM algorithms): **PASS** (`6.45s`, 2 citations)
+- `TEST-3` (PipelineStudio simulation): **PASS** (`6.15s`, 2 citations)
+- `TEST-4` (Out-of-scope guardrail filter): **PASS** (`2.88s`, 0 citations)
+- `TEST-5` (Anti-hallucination fictitious specs): **PASS** (`5.75s`, 1 citation)
+- `TEST-6` (Multi-turn `"tell me more"` follow-up): **PASS** (`8.27s`, 2 citations)
 
-[Agent Ready] Connected to ChromaDB. Total indexed chunks: 2025
-Building in-memory product index...
-Product index ready with 2025 chunks.
+#### 30-Question RAG Evaluation (`EVALUATION_REPORT.md`)
 
-Running TEST-1: Hardware Technical Specs (DeltaV FB3000 RTU) ...
-   -> PASS (Found: FB3000, controller, I/O, DNP3, firmware)
+| Metric | Verified Result | Target |
+| :--- | :--- | :--- |
+| **Overall Pass Rate** | **90.0% (27/30)** | >= 90% |
+| **Average Groundedness** | **4.67 / 5.0** | >= 4.2 / 5.0 |
+| **Average Relevance** | **4.70 / 5.0** | >= 4.2 / 5.0 |
+| **Zero-Hallucination Rate** | **93.3%** | >= 95% |
+| **Guardrail Block Accuracy** | **100.0%** | 100% |
+| **Mean End-to-End Latency** | **5.91s** | < 8.0s |
 
-Running TEST-2: Software Algorithms (DeltaV PipelineManager Leak Detection) ...
-   -> PASS (Found: PipelineManager, RTTM, transient, leak)
-
-Running TEST-3: Pipeline Simulation (PipelineStudio Hydraulic Simulator) ...
-   -> PASS (Found: PipelineStudio, hydraulic, simulation, transient)
-
-Running TEST-4: Guardrail Filter: Out-of-Scope Query ...
-   -> PASS (Correctly triggered Guardrail Notice)
-
-Running TEST-5: Anti-Hallucination: Fictitious Specifications ...
-   -> PASS (Model correctly declined unverified quantum encryption feature)
-
-Running TEST-6: Conversational Follow-up: 'tell me more' ...
-   -> PASS (Found: S600, flow, custody)
-
-================================================================================
-ALL 6 TESTS PASSED SUCCESSFULLY!
-================================================================================
-```
-
-### 8.3 How to Add New Automated Tests
-In `test_suite.py`, append new test objects to the `test_cases` list:
-```python
-{
-    "id": "TEST-7",
-    "name": "Gas Chromatograph Energy Billing Analysis",
-    "query": "What are the analytical capabilities of Rosemount 370XA Gas Chromatograph?",
-    "expected_keywords": ["370XA", "C6+", "heating value", "chromatograph"],
-    "expect_guardrail": False
-}
-```
+The generated `foundry_eval_dataset.jsonl` (`query`, `context`, `response`, `ground_truth`) can also be uploaded directly into **Microsoft Foundry -> Evaluate** for cloud visualization.
 
 ---
 
@@ -493,8 +489,8 @@ flowchart LR
 - **Enterprise Client**: The Web UI can be embedded directly into **DeltaV Live HMI** operator consoles via Microsoft WebView2 controls or published as an enterprise **Microsoft Teams Bot** via Bot Framework SDK.
 
 For complete Azure ARM templates, Bicep definitions, and Semantic Kernel code samples, refer to:
-- [`MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md`](file:///c:/Users/saiva/Downloads/EsiGen/MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md)
-- [`STEP_BY_STEP_BUILD_GUIDE_AND_MICROSOFT_IMPLEMENTATION.md`](file:///c:/Users/saiva/Downloads/EsiGen/STEP_BY_STEP_BUILD_GUIDE_AND_MICROSOFT_IMPLEMENTATION.md)
+- [`AZURE_ENTERPRISE_ARCHITECTURE.md`](AZURE_ENTERPRISE_ARCHITECTURE.md)
+- [`BUILD_AND_AZURE_GUIDE.md`](BUILD_AND_AZURE_GUIDE.md)
 
 ---
 
@@ -508,11 +504,14 @@ EsiGen/
 |-- requirements.txt                                   # Python dependencies list
 |-- Start_Emerson_Agent.bat                            # Windows one-click batch launcher
 |
-|-- server.py                                          # FastAPI application entrypoint & static routes
-|-- agent.py                                           # RAG brain, vector retrieval, intent & guardrails
-|-- test_suite.py                                      # 6-step automated test suite
+|-- server.py                                          # FastAPI application, SSE streaming, cloud sessions & feedback
+|-- agent.py                                           # RAG brain, Azure Foundry + Cosmos DB retrieval, guardrails
+|-- test_suite.py                                      # 6-case automated integration test suite
+|-- evaluate_rag.py                                    # 30-question RAG evaluation suite & Foundry dataset exporter
 |
-|-- build_vector_db.py                                 # Vector database build script
+|-- build_vector_db.py                                 # Local ChromaDB vector database build script
+|-- migrate_to_cosmos.py                               # Migrates local ChromaDB chunks & vectors to Azure Cosmos DB
+|-- reembed_azure_cosmos.py                            # Re-embeds 2,025 chunks with Foundry text-embedding-3-large
 |-- ingest_pipeline.py                                 # Document ingestion & extraction pipeline
 |-- embed_and_index_pipeline.py                        # Batch embedding & ChromaDB indexing pipeline
 |
@@ -531,11 +530,14 @@ EsiGen/
 |   |-- app.js                                         # Client state, scroller feed & history manager
 |   +-- images/                                        # Emerson corporate logos & product schematics
 |
-+-- Documentation & Mentor Reports:
++-- Documentation, Evaluation & Mentor Reports:
+    |-- ESIGEN_COMPLETE_TECHNICAL_GUIDE.md             # Master Technical Guide (Settings, Flows, Files, Pipeline, APIs)
+    |-- EVALUATION_REPORT.md                           # 30-Question Automated RAG Benchmark Report (90.0% Pass Rate)
+    |-- foundry_eval_dataset.jsonl                     # Evaluation dataset formatted for Microsoft Foundry Evaluate
     |-- INTERNSHIP_PROJECT_REPORT.md                   # Formal Internship Project Report
     |-- FULL_PROJECT_ARCHITECTURE.md                   # End-to-end System Architecture & Sequence Diagrams
-    |-- MICROSOFT_ENTERPRISE_ARCHITECTURE_AND_ALTERNATIVES.md # Microsoft Cloud & AI Blueprint
-    +-- STEP_BY_STEP_BUILD_GUIDE_AND_MICROSOFT_IMPLEMENTATION.md # Complete Build Guide
+    |-- AZURE_ENTERPRISE_ARCHITECTURE.md                # Microsoft Cloud & AI Blueprint
+    +-- BUILD_AND_AZURE_GUIDE.md                        # Complete Build & Azure Deployment Guide
 ```
 
 ---

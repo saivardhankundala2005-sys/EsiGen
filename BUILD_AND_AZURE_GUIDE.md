@@ -113,16 +113,22 @@ This section details the exact technical process followed to create the current 
 
 ---
 
-### Step 8: Continuous History Scroller & Collapsible Source Drawer
-1. **Continuous History Scroller (`app.js`)**:
-   - Replaced single-turn overwrite with a chronological feed (`inspector-feed`).
-   - Each query appends an `Inquiry #N` turn block containing the authentic product diagram/photo and cited brochures, allowing users to scroll back and review prior turns.
-2. **Single Main Source + Collapsible Drawer**:
-   - Displays only the **1 most relevant document** directly.
-   - Collapses extra sources (items 2, 3, 4...) inside an `extra-sources-drawer`.
-   - Provides a toggle button (`▾ View X more sources` / `▴ Show fewer sources`) for clean vertical density.
-3. **Session Persistence**:
-   - Synchronizes all session messages, active products, and cited sources into browser `localStorage`, ensuring zero data loss on browser refresh.
+### Step 8: Topic-Grouped Scroller, SSE Streaming & Cloud Persistence (`server.py`, `app.js`)
+1. **Real-Time SSE Token Streaming (`POST /api/chat/stream`)**:
+   - Streams `meta`, `token`, and `done` events word-by-word from Microsoft Foundry (`gpt-oss-120b`) directly into the chat stream, rendering clickable `[D...X...]` inline citation pills and scrubbing any leaked `<thought>` or `[Evidence N]` markers.
+2. **Smart Topic-Grouped Brochures & Docs Scroller (`app.js`)**:
+   - Groups consecutive turns on the same product topic (`upsertOrAppendInspectorTurn`), keeping the product schematic/photo constant so it never repeats on follow-up turns, and updating `OFFICIAL BROCHURES & MANUALS` only when the cited document signature changes.
+   - Switching to a new Emerson product appends a new block below in the scroller, while out-of-scope guardrail notices leave the active product panel untouched.
+   - Displays 1 main specification sheet directly and collapses extra citations inside a `▾ View X more sources` drawer.
+3. **Cloud Session & Feedback Persistence (Azure Cosmos DB Free Tier)**:
+   - Synchronizes multi-turn chat sessions (`GET/POST/DELETE /api/sessions`) and thumbs-up/down quality telemetry (`POST /api/feedback`) into a shared Cosmos DB container (`esigen_activity`, `400 RU/s`) alongside fast browser `localStorage` caching.
+
+### Step 9: Live Microsoft Foundry + Azure Cosmos DB Deployment & RAG Evaluation
+1. **Vector Migration & Re-Embedding (`migrate_to_cosmos.py`, `reembed_azure_cosmos.py`)**:
+   - Provisioned `esigen_db.emerson_chunks` in Azure Cosmos DB (`3072`-dim `diskANN` cosine index, `400 RU/s` inside the Lifetime Free Tier).
+   - Re-embedded all **2,025 chunks** using Microsoft Foundry **`text-embedding-3-large`** (`EMBED_PROVIDER=azure`) so zero external Gemini calls are required at runtime.
+2. **Automated 30-Question Benchmark (`evaluate_rag.py`)**:
+   - Validated **90.0% Pass Rate (27/30)**, **4.67/5.0 Groundedness**, **4.70/5.0 Relevance**, **93.3% Zero-Hallucination Rate**, and **100.0% Guardrail Block Accuracy** (`EVALUATION_REPORT.md`) and exported `foundry_eval_dataset.jsonl` for Microsoft Foundry's Evaluation portal.
 
 ---
 
