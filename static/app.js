@@ -2,16 +2,159 @@
 // EMERSON ESIGEN - 3-PANEL AI WORKSTATION CLIENT (COPILOT / CHATGPT LAYOUT)
 // =========================================================================
 
-const STORAGE_KEY = "emerson_esigen_sessions_v2";
+const STORAGE_KEY_PREFIX = "emerson_esigen_sessions_v2_";
+const AUTH_TOKEN_KEY = "emerson_esigen_auth_token";
+const AUTH_USER_KEY = "emerson_esigen_auth_user";
 
+let currentUser = null;
+let authMode = "login";
 let sessions = [];
 let currentSessionId = null;
 let isSubmitting = false;
 
+function getStorageKey() {
+    const email = currentUser && currentUser.email ? currentUser.email.toLowerCase() : "guest";
+    return `${STORAGE_KEY_PREFIX}${email}`;
+}
+
+function getAuthHeaders(extra = {}) {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-    initSessions();
+    initAuthAndWorkspace();
     setupInputHandling();
 });
+
+async function initAuthAndWorkspace() {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) {
+        showAuthModal("login");
+        return;
+    }
+    try {
+        const resp = await fetch("/api/auth/me?track_visit=1", {
+            headers: getAuthHeaders()
+        });
+        if (!resp.ok) {
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            localStorage.removeItem(AUTH_USER_KEY);
+            showAuthModal("login");
+            return;
+        }
+        const data = await resp.json();
+        setAuthenticatedUser(data.user, token);
+    } catch (e) {
+        const cachedUser = localStorage.getItem(AUTH_USER_KEY);
+        if (cachedUser) {
+            try {
+                setAuthenticatedUser(JSON.parse(cachedUser), token);
+                return;
+            } catch {}
+        }
+        showAuthModal("login");
+    }
+}
+
+function setAuthenticatedUser(user, token) {
+    currentUser = user;
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+
+    const modal = document.getElementById("authModal");
+    if (modal) modal.style.display = "none";
+
+    const footer = document.getElementById("userProfileFooter");
+    const nameEl = document.getElementById("userDisplayName");
+    const emailEl = document.getElementById("userDisplayEmail");
+    const avatarEl = document.getElementById("userAvatarInitials");
+    if (footer) footer.style.display = "flex";
+    if (nameEl) nameEl.textContent = user.name || "Engineer";
+    if (emailEl) emailEl.textContent = user.email || "";
+    if (avatarEl) avatarEl.textContent = (user.name || user.email || "U").trim().charAt(0).toUpperCase();
+
+    initSessions();
+}
+
+function showAuthModal(mode = "login") {
+    switchAuthTab(mode);
+    const modal = document.getElementById("authModal");
+    if (modal) modal.style.display = "flex";
+}
+
+function switchAuthTab(mode) {
+    authMode = mode;
+    const isSignup = mode === "signup";
+    const tabIn = document.getElementById("tabSignIn");
+    const tabUp = document.getElementById("tabSignUp");
+    const signupFields = document.getElementById("signupFields");
+    const heading = document.getElementById("authHeading");
+    const submitBtn = document.getElementById("authSubmitBtn");
+    const errEl = document.getElementById("authErrorMsg");
+    const nameInput = document.getElementById("authName");
+
+    if (tabIn) tabIn.classList.toggle("active", !isSignup);
+    if (tabUp) tabUp.classList.toggle("active", isSignup);
+    if (signupFields) signupFields.style.display = isSignup ? "block" : "none";
+    if (nameInput) nameInput.required = isSignup;
+    if (heading) heading.textContent = isSignup ? "Create your EsiGen account" : "Sign in to EsiGen";
+    if (submitBtn) submitBtn.textContent = isSignup ? "Create Account & Continue" : "Sign In";
+    if (errEl) errEl.style.display = "none";
+}
+
+async function handleAuthSubmit(event) {
+    if (event) event.preventDefault();
+    const email = (document.getElementById("authEmail")?.value || "").trim();
+    const password = document.getElementById("authPassword")?.value || "";
+    const name = (document.getElementById("authName")?.value || "").trim();
+    const department = (document.getElementById("authDepartment")?.value || "Engineering").trim();
+    const errEl = document.getElementById("authErrorMsg");
+    const submitBtn = document.getElementById("authSubmitBtn");
+
+    if (errEl) errEl.style.display = "none";
+    if (submitBtn) submitBtn.disabled = true;
+
+    const endpoint = authMode === "signup" ? "/api/auth/signup" : "/api/auth/login";
+    const body = authMode === "signup"
+        ? { name, email, password, department }
+        : { email, password };
+
+    try {
+        const resp = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+            throw new Error(data.detail || "Authentication failed.");
+        }
+        setAuthenticatedUser(data.user, data.token);
+    } catch (err) {
+        if (errEl) {
+            errEl.textContent = err.message || "Unable to authenticate.";
+            errEl.style.display = "block";
+        }
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+}
+
+function logoutUser() {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
+    currentUser = null;
+    sessions = [];
+    currentSessionId = null;
+
+    const footer = document.getElementById("userProfileFooter");
+    if (footer) footer.style.display = "none";
+    renderHistoryList();
+    renderChatView();
+    resetInspectorPanel();
+    showAuthModal("login");
+}
 
 // =========================================================================
 // 1. SESSION MANAGEMENT & LOCALSTORAGE PERSISTENCE
@@ -82,8 +225,9 @@ function deduplicateSourceDetails(sources) {
 }
 
 function initSessions() {
+    sessions = [];
     try {
-        const stored = localStorage.getItem(STORAGE_KEY);
+        const stored = localStorage.getItem(getStorageKey());
         if (stored) {
             sessions = JSON.parse(stored);
             sanitizeSessionList();
@@ -133,7 +277,7 @@ function sanitizeSessionList() {
 
 function saveLocalSessionsOnly() {
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+        localStorage.setItem(getStorageKey(), JSON.stringify(sessions));
     } catch (e) {
         console.error("Failed to save sessions", e);
     }
@@ -143,14 +287,16 @@ function syncSessionToCloud(session) {
     if (!session || !session.messages || session.messages.length === 0) return;
     fetch("/api/sessions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(session)
     }).catch(() => {});
 }
 
 async function syncSessionsFromCloud() {
     try {
-        const resp = await fetch("/api/sessions");
+        const resp = await fetch("/api/sessions", {
+            headers: getAuthHeaders()
+        });
         if (!resp.ok) return;
         const data = await resp.json();
         if (!data.enabled || !Array.isArray(data.sessions) || data.sessions.length === 0) return;
@@ -243,7 +389,10 @@ function deleteSession(sessionId, event) {
 
     sessions = sessions.filter(s => s.id !== sessionId);
     saveLocalSessionsOnly();
-    fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
+    fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+        headers: getAuthHeaders()
+    }).catch(() => {});
 
     if (currentSessionId === sessionId) {
         if (sessions.length > 0) {
@@ -368,14 +517,18 @@ function renderMarkdownWithCitations(markdownText, sourceDetails = [], isStreami
         }
     });
 
-    html = html.replace(/\[([A-Z]\d{6}X\d{3})\]/gi, (full, code) => {
+    html = html.replace(/\[([A-Z]\d{6}X\d{3})(?:\s*,?\s*p\.?\s*(\d+))?\]/gi, (full, code, citedPage) => {
         const upper = code.toUpperCase();
         const match = sourceMap.get(upper);
-        const url = match && match.url && match.url !== "#" ? match.url : null;
-        if (url) {
-            return `<a href="${url}" target="_blank" class="citation-pill" title="Open ${escapeHtml(match.title || upper)}">${upper} ↗</a>`;
+        let url = match && match.url && match.url !== "#" ? match.url : null;
+        if (url && citedPage && url.toLowerCase().includes(".pdf")) {
+            url = url.split("#")[0] + `#page=${citedPage}`;
         }
-        return `<span class="citation-pill" onclick="focusInspectorSources(null)" title="View cited document ${upper}">${upper}</span>`;
+        const label = citedPage ? `${upper} p.${citedPage}` : upper;
+        if (url) {
+            return `<a href="${url}" target="_blank" class="citation-pill" title="Open ${escapeHtml(match.title || upper)}">${label} ↗</a>`;
+        }
+        return `<span class="citation-pill" onclick="focusInspectorSources(null)" title="View cited document ${label}">${label}</span>`;
     });
 
     if (isStreaming) {
@@ -406,6 +559,10 @@ function buildAssistantCardInnerHtml(parsedHtml, uniqueSources, targetTurnArg, m
                     <button class="msg-action-btn" onclick="copyResponseText(this)" title="Copy answer text">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                         <span>Copy</span>
+                    </button>
+                    <button class="msg-action-btn" onclick="exportResponseCsv(this)" title="Export specification table or points to CSV">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <span>Export CSV</span>
                     </button>
                     <button class="msg-action-btn" onclick="focusInspectorSources(${targetTurnArg})" title="View brochures & official documents in right panel">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -774,20 +931,22 @@ function createSourceCardHtml(src) {
     } else if (cleanTitle.toLowerCase().startsWith("d301862x012")) {
         cleanTitle = "DeltaV™ FB3000 Remote Terminal Unit Data Sheet (D301862X012)";
     } else if (cleanTitle.toLowerCase().startsWith("d301735x012")) {
-        cleanTitle = "FloBoss™ S600+ Custody Flow Computer Data Sheet (D301735X012)";
+        cleanTitle = "DeltaV™ FBxConnect™ Configuration Software Data Sheet (D301735X012)";
     }
 
-    const isPdf = link.toLowerCase().endsWith(".pdf") || docType.toLowerCase().includes("pdf") || (src.source_file && src.source_file.toLowerCase().endsWith(".pdf"));
+    const baseLink = link.split("#")[0].toLowerCase();
+    const isPdf = baseLink.endsWith(".pdf") || docType.toLowerCase().includes("pdf") || (src.source_file && src.source_file.toLowerCase().endsWith(".pdf"));
+    const pageBadge = src.page ? ` · Page ${src.page}` : "";
 
     return `
         <div class="source-card">
             <div class="source-card-top">
-                <span class="source-card-type">${isPdf ? "OFFICIAL PDF" : "DATA SHEET"}</span>
+                <span class="source-card-type">${isPdf ? "OFFICIAL PDF" : "DATA SHEET"}${pageBadge}</span>
                 <span class="source-match-badge">${isPdf ? "Official Manual" : "Specification"}</span>
             </div>
             <div class="source-card-title">${escapeHtml(cleanTitle)}</div>
             <a href="${link}" target="_blank" class="source-card-link" title="Open official Emerson document in new tab">
-                <span>${isPdf ? "Open Official PDF Brochure" : "Open Specification Sheet"}</span>
+                <span>${isPdf ? (src.page ? `Open PDF (Page ${src.page})` : "Open Official PDF Brochure") : "Open Specification Sheet"}</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
             </a>
         </div>
@@ -1131,6 +1290,54 @@ function copyResponseText(btn) {
     }
 }
 
+function exportResponseCsv(btn) {
+    const card = btn.closest(".assistant-card");
+    if (!card) return;
+    const prose = card.querySelector(".assistant-prose");
+    if (!prose) return;
+
+    const csvEscape = (val) => `"${String(val || "").replace(/"/g, '""').trim()}"`;
+    const rows = [];
+    const tables = prose.querySelectorAll("table");
+
+    if (tables.length > 0) {
+        tables.forEach(tbl => {
+            tbl.querySelectorAll("tr").forEach(tr => {
+                const cells = Array.from(tr.querySelectorAll("th, td")).map(c => csvEscape(c.innerText));
+                if (cells.length > 0) rows.push(cells.join(","));
+            });
+        });
+    } else {
+        rows.push("Category,Specification / Detail");
+        const prod = card.getAttribute("data-product") || "Emerson Product";
+        const items = prose.querySelectorAll("li, p");
+        items.forEach(el => {
+            const txt = el.innerText.trim();
+            if (!txt) return;
+            const colonIdx = txt.indexOf(":");
+            if (colonIdx > 0 && colonIdx < 50) {
+                rows.push(`${csvEscape(txt.slice(0, colonIdx))},${csvEscape(txt.slice(colonIdx + 1))}`);
+            } else {
+                rows.push(`${csvEscape(prod)},${csvEscape(txt)}`);
+            }
+        });
+    }
+
+    const blob = new Blob([rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `EsiGen_Specs_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    const originalHtml = btn.innerHTML;
+    btn.innerHTML = `<span style="color: #00A859;">✓ Exported</span>`;
+    setTimeout(() => { btn.innerHTML = originalHtml; }, 2000);
+}
+
 function sendFeedback(btn, isHelpful) {
     const parent = btn.closest(".action-feedback-right");
     const card = btn.closest(".assistant-card");
@@ -1147,7 +1354,7 @@ function sendFeedback(btn, isHelpful) {
 
     fetch("/api/feedback", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
     }).catch(() => {});
 

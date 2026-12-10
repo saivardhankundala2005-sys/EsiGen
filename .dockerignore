@@ -1,0 +1,17 @@
+.env
+*.env
+*.key
+*.pem
+.git/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.tmp
+*.zip
+venv/
+.venv/
+azure_embeddings_cache.json
+embeddings_cache.json
+emerson_products_knowledge_base/**/brochures_and_datasheets/
+data/

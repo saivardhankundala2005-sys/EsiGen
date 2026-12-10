@@ -97,8 +97,12 @@ The front-end is built as a zero-dependency, ultra-fast, responsive 3-panel ente
    - **Markdown Rendering**: Powered by `Marked.js` to render tables, ordered specification lists, bold technical attributes, and code blocks.
    - **Assistant Action Bar**:
      - `Copy`: One-click clipboard copy of verified technical answers.
-     - `Brochures & Documents (N)`: Triggers automatic scroll in the right panel directly to the cited documentation for that turn.
-     - `Helpful? 👍 / 👎`: Real-time user feedback telemetry.
+     - `Export CSV`: One-click structured specification table export to `.csv`.
+     - `Brochures & Documents (N)`: Triggers automatic scroll in the right panel directly to the cited documentation for that turn (with PDF `#page=N` deep-linking).
+     - `Helpful? 👍 / 👎`: Real-time user feedback telemetry attributed to the signed-in user.
+   - **Authentication & Profile Controls**:
+     - `#authModal` Sign-In / Create Account overlay on startup and `#userProfileFooter` in the left sidebar showing user initials, work email, and Sign Out button.
+     - Dedicated `/admin` dashboard (`static/admin.html`) protected by RBAC (`ADMIN_EMAILS`) for KPIs, Top Products, Feedback Audit Log, and Visitor & Sign-In Audit Log.
 3. **Right Sidebar: Continuous Brochures & Docs Scroller (`appInspector`)**:
    - **Smart Topic-Grouped Brochures & Docs Scroller (`appInspector`)**:
      - **Same-Topic Image Persistence**: When consecutive queries continue on the same product topic (`upsertOrAppendInspectorTurn`), the existing product image stays constant while `OFFICIAL BROCHURES & MANUALS` updates only if the cited document signature changes.
@@ -106,19 +110,22 @@ The front-end is built as a zero-dependency, ultra-fast, responsive 3-panel ente
      - **Out-of-Scope Isolation**: Unverified guardrail notices preserve the active product panel without inserting unrelated fallback images.
      - **Collapsible Sources Drawer**: Displays 1 main specification sheet and collapses extra citations (`2, 3, 4...`) inside an `extra-sources-drawer` toggle.
 4. **Dual State Persistence**:
-   - Synchronizes sessions and thumbs-up/down feedback to **Azure Cosmos DB (`esigen_activity`)** via `/api/sessions` and `/api/feedback` alongside fast browser `localStorage` caching.
+   - Synchronizes per-user sessions, user accounts, visit logs, and thumbs-up/down feedback to **Azure Cosmos DB (`esigen_activity`)** alongside user-scoped browser `localStorage` caching.
 
 ---
 
 ### Layer 2: API Gateway & Network Interface Layer (`server.py`)
-Built on **FastAPI** and served via **Uvicorn** (ASGI), including `CosmosActivityStore` for cloud persistence:
+Built on **FastAPI** and served via **Uvicorn** (ASGI), including `CosmosActivityStore` for cloud persistence and zero-dependency PBKDF2-SHA256 / HMAC-SHA256 authentication:
 
 1. **Endpoints**:
    - `GET /`: Serves the primary workstation portal `index.html`.
+   - `GET /admin`: Serves the RBAC-protected Admin Telemetry & Visitor Audit Log dashboard (`admin.html`).
    - `GET /api/health`: Health probe reporting readiness, indexed chunks (`2,025`), active `llm_provider` (`azure`), `embed_provider` (`azure`), `vector_store` (`cosmos`), and `cloud_sessions_enabled` (`true`).
+   - `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`: User registration, credential verification, bearer token issuance (signed with `ESIGEN_AUTH_SECRET`), and visit audit logging.
    - `POST /api/chat` & `POST /api/chat/stream`: Synchronous and Server-Sent Events (`text/event-stream`) inference routes (`top_k: 8`).
-   - `GET /api/sessions`, `POST /api/sessions`, `DELETE /api/sessions/{session_id}`: Cloud chat history CRUD backed by Cosmos DB.
+   - `GET /api/sessions`, `POST /api/sessions`, `DELETE /api/sessions/{session_id}`: Per-user cloud chat history CRUD backed by Cosmos DB.
    - `POST /api/feedback` & `GET /api/feedback/summary`: Thumbs-up/down feedback persistence and audit summary in Cosmos DB.
+   - `GET /api/admin/analytics`: RBAC-protected (`401`/`403` enforced against `ADMIN_EMAILS`) analytics endpoint returning user/visit counts, sessions, feedback logs, and top queried products.
    - `/static` & `/knowledge_base`: Static UI assets and direct PDF/Markdown specification downloads.
 2. **CORS & Middleware**: Configured with permissive local origins to support cross-origin testing across local developer environments and embedded WebView2 containers.
 

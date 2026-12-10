@@ -1,0 +1,60 @@
+name: EsiGen CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Python syntax & import verification
+        run: |
+          python -m py_compile agent.py server.py test_suite.py evaluate_rag.py migrate_to_cosmos.py reembed_azure_cosmos.py
+
+      - name: Frontend JavaScript syntax check
+        run: |
+          node --check static/app.js
+
+      - name: Scan repository for leaked secrets
+        run: |
+          python -c "
+          import os, re
+          patterns = [r'AIzaSy[0-9A-Za-z_-]{30,}', r'AQ\.Ab8RN[0-9A-Za-z_-]{20,}', r'==\s*$']
+          for root, dirs, files in os.walk('.'):
+              dirs[:] = [d for d in dirs if d not in {'.git', 'venv', '__pycache__', 'emerson_vector_db', 'data'}]
+              for fn in files:
+                  if not fn.endswith(('.py', '.js', '.html', '.css', '.md', '.yml', '.yaml')):
+                      continue
+                  p = os.path.join(root, fn)
+                  txt = open(p, encoding='utf-8', errors='ignore').read()
+                  if 'AIzaSy' in txt and 'your_' not in txt and 'AIzaSy...' not in txt:
+                      raise SystemExit(f'Possible Google API key in {p}')
+          print('Secret scan passed cleanly.')
+          "
+
+      - name: Verify Docker image build
+        run: |
+          docker build -t emerson-esigen:ci .

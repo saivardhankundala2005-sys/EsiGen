@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EMERSON | EsiGen Admin & Feedback Analytics</title>
+    <link rel="icon" type="image/png" href="/static/images/favicon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --navy: #0B1727;
+            --blue: #004B87;
+            --green: #00A859;
+            --bg: #F1F5F9;
+            --card: #FFFFFF;
+            --border: #E2E8F0;
+            --text: #0F172A;
+            --muted: #64748B;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Open Sans', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+        .topbar {
+            background: var(--navy);
+            color: #FFFFFF;
+            padding: 14px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 3px solid var(--green);
+        }
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .topbar-title {
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+        }
+        .topbar-badge {
+            background: rgba(0, 168, 89, 0.18);
+            color: #4ADE80;
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+        .topbar-actions {
+            display: flex;
+            gap: 10px;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all 0.15s;
+        }
+        .btn-primary {
+            background: var(--blue);
+            color: #FFFFFF;
+        }
+        .btn-primary:hover { background: #005FA8; }
+        .btn-ghost {
+            background: rgba(255,255,255,0.08);
+            color: #FFFFFF;
+            border-color: rgba(255,255,255,0.2);
+        }
+        .btn-ghost:hover { background: rgba(255,255,255,0.16); }
+
+        .container {
+            max-width: 1240px;
+            margin: 26px auto;
+            padding: 0 24px 48px 24px;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .kpi-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px 20px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+        .kpi-label {
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+        .kpi-value {
+            font-size: 1.85rem;
+            font-weight: 800;
+            color: var(--blue);
+            line-height: 1.1;
+        }
+        .kpi-sub {
+            margin-top: 6px;
+            font-size: 0.76rem;
+            color: var(--muted);
+        }
+
+        .panels-grid {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+        @media (max-width: 960px) {
+            .panels-grid { grid-template-columns: 1fr; }
+        }
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+        .panel-title {
+            font-size: 0.94rem;
+            font-weight: 700;
+            color: var(--text);
+        }
+        .bar-item {
+            margin-bottom: 12px;
+        }
+        .bar-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .bar-track {
+            height: 8px;
+            background: #E2E8F0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--blue), var(--green));
+            border-radius: 999px;
+        }
+
+        .filter-tabs {
+            display: flex;
+            gap: 6px;
+        }
+        .filter-tab {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border: 1px solid var(--border);
+            background: #F8FAFC;
+            color: var(--muted);
+            cursor: pointer;
+        }
+        .filter-tab.active {
+            background: var(--blue);
+            color: #FFFFFF;
+            border-color: var(--blue);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.82rem;
+        }
+        th, td {
+            text-align: left;
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+            vertical-align: top;
+        }
+        th {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--muted);
+            background: #F8FAFC;
+        }
+        .pill {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+        .pill-good { background: #DCFCE7; color: #15803D; }
+        .pill-bad { background: #FEE2E2; color: #B91C1C; }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--muted);
+        }
+        .empty-note {
+            padding: 24px;
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.84rem;
+        }
+        .gate-card {
+            max-width: 440px;
+            margin: 64px auto;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 28px;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+        }
+        .gate-title {
+            margin: 0 0 8px 0;
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--navy);
+        }
+        .gate-sub {
+            margin: 0 0 18px 0;
+            font-size: 0.85rem;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+        .gate-input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 0.88rem;
+            margin-bottom: 12px;
+            font-family: inherit;
+        }
+        .gate-err {
+            color: var(--red);
+            font-size: 0.82rem;
+            margin-bottom: 10px;
+            min-height: 18px;
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <img src="/static/images/emerson-logo-dark-sidebar.png" alt="Emerson" style="height: 20px;">
+            <span style="color: #64748B;">|</span>
+            <span class="topbar-title">EsiGen Admin &amp; Cosmos DB Telemetry</span>
+            <span class="topbar-badge" id="cosmosStatusBadge">Connecting...</span>
+        </div>
+        <div class="topbar-actions">
+            <button class="btn btn-ghost" onclick="loadAnalytics()">Refresh</button>
+            <a href="/" class="btn btn-primary">Back to Workstation</a>
+        </div>
+    </header>
+
+    <div id="adminAuthGate" style="display: none; padding: 0 24px;">
+        <div class="gate-card">
+            <h2 class="gate-title" id="gateTitle">Admin Sign-In Required</h2>
+            <p class="gate-sub" id="gateSub">Sign in with an authorized administrator email (configured in <code>ADMIN_EMAILS</code>) to view Cosmos DB telemetry and visitor audit logs.</p>
+            <form id="adminLoginForm" onsubmit="handleAdminLogin(event)">
+                <input type="email" id="adminEmail" class="gate-input" placeholder="Admin email (e.g. admin@emerson.com)" required>
+                <input type="password" id="adminPassword" class="gate-input" placeholder="Password" required>
+                <div class="gate-err" id="adminGateErr"></div>
+                <div style="display: flex; gap: 10px;">
+                    <button type="submit" class="btn btn-primary" style="flex: 1; justify-content: center;">Sign In to Admin</button>
+                    <a href="/" class="btn" style="background: #E2E8F0; color: #0F172A;">Workstation</a>
+                </div>
+            </form>
+            <div id="adminDeniedActions" style="display: none; gap: 10px; margin-top: 14px;">
+                <button class="btn btn-primary" onclick="switchAccount()" style="flex: 1; justify-content: center;">Switch Account</button>
+                <a href="/" class="btn" style="background: #E2E8F0; color: #0F172A;">Back to Workstation</a>
+            </div>
+        </div>
+    </div>
+
+    <main class="container" id="dashboardContent" style="display: none;">
+        <section class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-label">Registered Users</div>
+                <div class="kpi-value" id="kpiUsers">-</div>
+                <div class="kpi-sub" id="kpiVisits">- total visits logged</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Cloud Sessions</div>
+                <div class="kpi-value" id="kpiSessions">-</div>
+                <div class="kpi-sub" id="kpiQueries">- user inquiries logged</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Satisfaction Rate</div>
+                <div class="kpi-value" id="kpiSatisfaction">-</div>
+                <div class="kpi-sub" id="kpiFeedbackSplit">0 helpful / 0 needs review</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Indexed Knowledge</div>
+                <div class="kpi-value" id="kpiChunks">-</div>
+                <div class="kpi-sub" id="kpiVectorStore">Vector Store: -</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Active AI Providers</div>
+                <div class="kpi-value" style="font-size: 1.15rem; padding-top: 6px;" id="kpiProviders">-</div>
+                <div class="kpi-sub" id="kpiEmbedProvider">Embeddings: -</div>
+            </div>
+        </section>
+
+        <section class="panels-grid">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">Top Queried Emerson Products</h2>
+                </div>
+                <div id="topProductsList" class="empty-note">Loading product analytics...</div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">Feedback Audit Log (Cosmos DB)</h2>
+                    <div class="filter-tabs">
+                        <button class="filter-tab active" onclick="setFilter('all', this)">All</button>
+                        <button class="filter-tab" onclick="setFilter('bad', this)">Needs Review</button>
+                        <button class="filter-tab" onclick="setFilter('good', this)">Helpful</button>
+                    </div>
+                </div>
+                <div id="feedbackTableWrap">
+                    <div class="empty-note">Loading feedback records...</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" style="margin-top: 20px;">
+            <div class="panel-header">
+                <h2 class="panel-title">Visitor &amp; Sign-In Audit Log (Who Visited EsiGen)</h2>
+            </div>
+            <div id="visitorsTableWrap">
+                <div class="empty-note">Loading visitor records...</div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let allFeedback = [];
+        let activeFilter = "all";
+
+        function esc(str) {
+            const d = document.createElement("div");
+            d.textContent = str || "";
+            return d.innerHTML;
+        }
+
+        function setFilter(mode, btn) {
+            activeFilter = mode;
+            document.querySelectorAll(".filter-tab").forEach(b => b.classList.remove("active"));
+            if (btn) btn.classList.add("active");
+            renderFeedbackTable();
+        }
+
+        function renderFeedbackTable() {
+            const wrap = document.getElementById("feedbackTableWrap");
+            let rows = allFeedback;
+            if (activeFilter === "bad") rows = allFeedback.filter(r => r.helpful === false);
+            if (activeFilter === "good") rows = allFeedback.filter(r => r.helpful === true);
+
+            if (!rows.length) {
+                wrap.innerHTML = `<div class="empty-note">No feedback entries match this filter yet. Click 👍 or 👎 in the chat workstation to log records to Cosmos DB.</div>`;
+                return;
+            }
+
+            const trs = rows.map(r => {
+                const dt = r.createdAt ? new Date(r.createdAt).toLocaleString() : "-";
+                const pill = r.helpful
+                    ? `<span class="pill pill-good">Helpful</span>`
+                    : `<span class="pill pill-bad">Needs Review</span>`;
+                return `
+                    <tr>
+                        <td>${pill}</td>
+                        <td>
+                            <div style="font-weight: 600; margin-bottom: 4px;">${esc(r.query || "(no query)")}</div>
+                            <div style="font-size: 0.76rem; color: #475569;">${esc((r.answer || "").slice(0, 180))}${(r.answer || "").length > 180 ? "..." : ""}</div>
+                        </td>
+                        <td><span style="font-weight: 600; color: #004B87;">${esc(r.active_product || "General")}</span><div class="mono">${esc(r.user_email || "anonymous")}</div></td>
+                        <td class="mono">${esc(dt)}</td>
+                    </tr>
+                `;
+            }).join("");
+
+            wrap.innerHTML = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Status</th>
+                            <th>Query &amp; Response Excerpt</th>
+                            <th>Product</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody>${trs}</tbody>
+                </table>
+            `;
+        }
+
+        const AUTH_TOKEN_KEY = "esigen_auth_token";
+        const AUTH_USER_KEY = "esigen_auth_user";
+
+        function showGate(mode, message) {
+            document.getElementById("dashboardContent").style.display = "none";
+            document.getElementById("adminAuthGate").style.display = "block";
+            const badge = document.getElementById("cosmosStatusBadge");
+            const form = document.getElementById("adminLoginForm");
+            const deniedActions = document.getElementById("adminDeniedActions");
+            if (mode === "forbidden") {
+                badge.textContent = "Access Denied (403)";
+                document.getElementById("gateTitle").textContent = "Access Denied — Admin Role Required";
+                document.getElementById("gateSub").textContent = message || "Your signed-in account does not have administrator privileges.";
+                form.style.display = "none";
+                deniedActions.style.display = "flex";
+            } else {
+                badge.textContent = "Sign-In Required";
+                document.getElementById("gateTitle").textContent = "Admin Sign-In Required";
+                document.getElementById("gateSub").innerHTML = "Sign in with an authorized administrator email (configured in <code>ADMIN_EMAILS</code>) to view Cosmos DB telemetry and visitor audit logs.";
+                form.style.display = "block";
+                deniedActions.style.display = "none";
+                document.getElementById("adminGateErr").textContent = message || "";
+            }
+        }
+
+        function switchAccount() {
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            localStorage.removeItem(AUTH_USER_KEY);
+            showGate("login", "");
+        }
+
+        async function handleAdminLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById("adminEmail").value.trim();
+            const password = document.getElementById("adminPassword").value;
+            const errEl = document.getElementById("adminGateErr");
+            errEl.textContent = "";
+            try {
+                const resp = await fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    errEl.textContent = data.detail || "Invalid credentials.";
+                    return;
+                }
+                localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+                localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
+                await loadAnalytics();
+            } catch (err) {
+                errEl.textContent = "Connection error while signing in.";
+            }
+        }
+
+        async function loadAnalytics() {
+            const token = localStorage.getItem(AUTH_TOKEN_KEY);
+            if (!token) {
+                showGate("login", "");
+                return;
+            }
+            try {
+                const resp = await fetch("/api/admin/analytics", {
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+                if (resp.status === 401) {
+                    localStorage.removeItem(AUTH_TOKEN_KEY);
+                    localStorage.removeItem(AUTH_USER_KEY);
+                    showGate("login", "Session expired. Please sign in again.");
+                    return;
+                }
+                if (resp.status === 403) {
+                    const errData = await resp.json().catch(() => ({}));
+                    showGate("forbidden", errData.detail || "Access Denied: Admin privileges required.");
+                    return;
+                }
+                if (!resp.ok) {
+                    document.getElementById("cosmosStatusBadge").textContent = "Error Loading";
+                    return;
+                }
+                const data = await resp.json();
+                document.getElementById("adminAuthGate").style.display = "none";
+                document.getElementById("dashboardContent").style.display = "block";
+
+                const badge = document.getElementById("cosmosStatusBadge");
+                badge.textContent = data.enabled ? "Cosmos DB Connected" : "Cosmos Offline";
+
+                document.getElementById("kpiUsers").textContent = data.total_users ?? 0;
+                document.getElementById("kpiVisits").textContent = `${data.total_visits ?? 0} total visits logged`;
+                document.getElementById("kpiSessions").textContent = data.total_sessions ?? 0;
+                document.getElementById("kpiQueries").textContent = `${data.total_user_queries ?? 0} user inquiries logged`;
+                document.getElementById("kpiSatisfaction").textContent = `${data.satisfaction_rate_pct ?? 100}%`;
+                document.getElementById("kpiFeedbackSplit").textContent = `${data.helpful_count ?? 0} helpful / ${data.unhelpful_count ?? 0} needs review`;
+
+                const sys = data.system || {};
+                document.getElementById("kpiChunks").textContent = (sys.indexed_chunks ?? 0).toLocaleString();
+                document.getElementById("kpiVectorStore").textContent = `Vector Store: ${(sys.vector_store || "-").toUpperCase()}`;
+                document.getElementById("kpiProviders").textContent = `LLM: ${(sys.llm_provider || "-").toUpperCase()}`;
+                document.getElementById("kpiEmbedProvider").textContent = `Embeddings: ${(sys.embed_provider || "-").toUpperCase()}`;
+
+                const prodWrap = document.getElementById("topProductsList");
+                const products = data.top_products || [];
+                if (!products.length) {
+                    prodWrap.innerHTML = `<div class="empty-note">No product queries logged yet in Cosmos DB.</div>`;
+                } else {
+                    const maxCount = Math.max(...products.map(p => p.count), 1);
+                    prodWrap.innerHTML = products.map(p => {
+                        const pct = Math.round((p.count / maxCount) * 100);
+                        return `
+                            <div class="bar-item">
+                                <div class="bar-meta">
+                                    <span>${esc(p.product)}</span>
+                                    <span>${p.count}</span>
+                                </div>
+                                <div class="bar-track"><div class="bar-fill" style="width: ${pct}%;"></div></div>
+                            </div>
+                        `;
+                    }).join("");
+                }
+
+                allFeedback = data.recent_feedback || [];
+                renderFeedbackTable();
+                renderVisitorsTable(data.recent_visits || []);
+            } catch (e) {
+                document.getElementById("cosmosStatusBadge").textContent = "Error Loading";
+            }
+        }
+
+        function renderVisitorsTable(visits) {
+            const wrap = document.getElementById("visitorsTableWrap");
+            if (!visits.length) {
+                wrap.innerHTML = `<div class="empty-note">No sign-ins or visits logged yet.</div>`;
+                return;
+            }
+            const trs = visits.map(v => {
+                const dt = v.visitedAt ? new Date(v.visitedAt).toLocaleString() : "-";
+                return `
+                    <tr>
+                        <td style="font-weight: 700; color: #0F172A;">${esc(v.name || "-")}</td>
+                        <td class="mono">${esc(v.email || "-")}</td>
+                        <td>${esc(v.department || "Engineering")}</td>
+                        <td><span class="pill pill-good">${esc(v.action || "visit")}</span></td>
+                        <td class="mono">${esc(dt)}</td>
+                    </tr>
+                `;
+            }).join("");
+            wrap.innerHTML = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Work Email</th>
+                            <th>Department</th>
+                            <th>Event</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody>${trs}</tbody>
+                </table>
+            `;
+        }
+
+        document.addEventListener("DOMContentLoaded", loadAnalytics);
+    </script>
+</body>
+</html>

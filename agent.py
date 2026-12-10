@@ -885,15 +885,29 @@ class EmersonProductAgent:
                     raw_doc_id = m_id.group(1).upper()
             
             clean_path = source_file.replace("\\", "/")
+            page_num = meta.get("page")
+            if not page_num:
+                m_page = re.search(r'\bPage:\s*(\d+)\b', item["text"][:400], re.IGNORECASE)
+                if m_page:
+                    page_num = int(m_page.group(1))
+            else:
+                try:
+                    page_num = int(page_num)
+                except Exception:
+                    page_num = None
+
             if source_url and str(source_url).startswith("http"):
                 url = source_url
             elif source_file and source_file != "unknown":
                 url = f"/knowledge_base/{clean_path}"
+                if page_num and clean_path.lower().endswith(".pdf"):
+                    url = f"{url}#page={page_num}"
             else:
                 url = "#"
             
             doc_tag = f"Doc ID: {raw_doc_id}, " if raw_doc_id else ""
-            context_str += f"\n--- SOURCE DOCUMENT: {title} ({doc_tag}Category: {category}, Type: {doc_type}) ---\n"
+            page_tag = f"Page: {page_num}, " if page_num else ""
+            context_str += f"\n--- SOURCE DOCUMENT: {title} ({doc_tag}{page_tag}Category: {category}, Type: {doc_type}) ---\n"
             context_str += item["text"] + "\n"
 
             title_key = re.sub(r'[^a-z0-9]', '', title.lower())
@@ -927,6 +941,7 @@ class EmersonProductAgent:
                 "similarity": round(sim * 100, 1),
                 "source_file": source_file,
                 "doc_id": raw_doc_id,
+                "page": page_num,
                 "product_suite": meta.get("product_suite", ""),
                 "url": url,
                 "snippet": clean_snippet
@@ -968,7 +983,7 @@ CRITICAL OPERATIONAL GUARDRAILS & ANTI-HALLUCINATION RULES:
    - NEVER output internal thoughts, scratchpad, reasoning notes, or phrases like "*Wait*, I should check...", "Let me check...", or "Step 1:".
    - Strictly prohibit any chain-of-thought, reasoning steps, or meta-commentary in the output. Go straight into the verified answer.
    - NEVER write `[Evidence 1]`, `【Evidence 2】`, `[Source 1]`, `(Evidence 1)`, or any numbered evidence/chunk markers in your answer.
-   - Only when a source document explicitly lists an official Emerson part-number Doc ID (e.g., `D301862X012`, `D351555X012`), you may cite it inline in square brackets like `[D301862X012]`. Otherwise, state facts cleanly without bracketed chunk citations.
+   - Only when a source document explicitly lists an official Emerson part-number Doc ID (e.g., `D301862X012`, `D351555X012`), you may cite it inline in square brackets like `[D301862X012]` or `[D301862X012 p.3]` if a page number is shown. Otherwise, state facts cleanly without bracketed chunk citations.
 
 4. INTELLIGENT INTENT INTERPRETATION:
    Analyze the user's specific intent and conversation history:

@@ -42,6 +42,8 @@ All runtime settings are controlled via a local `.env` file (excluded from Git v
 | `COSMOS_KEY` | `<secret>` | Azure Cosmos DB primary master key. |
 | `COSMOS_DATABASE` | `esigen_db` | Cosmos DB database name. |
 | `COSMOS_CONTAINER` | `emerson_chunks` | Cosmos DB vector container name (2,025 chunks, 3072-dim `diskANN`). |
+| `ESIGEN_AUTH_SECRET` | `<random-hex-secret>` | Persistent HMAC-SHA256 signing key for user login bearer tokens across restarts. |
+| `ADMIN_EMAILS` | `admin@emerson.com` | Comma-separated list of authorized administrator emails allowed to access `/admin` and `/api/admin/analytics`. |
 | `GEMINI_API_KEY` | `<secret>` | Primary Google Gemini API key (fallback or local-only mode). |
 | `GEMINI_API_KEY_1..3` | `<secret>` | Additional Gemini keys for automatic round-robin rotation on `HTTP 429`. |
 
@@ -51,7 +53,7 @@ All runtime settings are controlled via a local `.env` file (excluded from Git v
 - **LLM Inference Parameters**: `temperature = 0.05`, `max_tokens = 4096`, `reasoning_effort = "low"` (automatically omitted if a non-reasoning model returns `HTTP 400`).
 - **Azure Cosmos DB Free-Tier Allocation**:
   - `emerson_chunks` container: `400 RU/s` manual throughput.
-  - `esigen_activity` container (sessions + feedback): `400 RU/s` manual throughput.
+  - `esigen_activity` container (`user`, `visit`, `session`, and `feedback` partitions): `400 RU/s` manual throughput.
   - Total: `800 RU/s` (safely inside the `1,000 RU/s` / `25 GB` Lifetime Free Tier cap = `$0/month`).
 
 ---
@@ -240,7 +242,7 @@ EsiGen/
 
 ### 5.1 Core Application Files
 - **`agent.py`**: The core RAG orchestrator (`EmersonProductAgent`). Handles query normalization, reverse-chronological multi-turn memory, product keyword detection, dual embedding (`embed_query_azure` / Gemini `embed_query`), dual vector search (Cosmos DB `VectorDistance()` / ChromaDB), product-filtered hybrid re-ranking, canonical document title resolution (`D301*`/`D352*`), out-of-scope similarity gating, strict zero-hallucination prompting, SSE streaming (`stream_azure_foundry_response`), and output scrubbing (`clean_llm_response`).
-- **`server.py`**: FastAPI ASGI application exposing `/api/health`, `/api/chat`, `/api/chat/stream` (SSE), `/api/featured-products`, `/api/sessions` (GET/POST/DELETE), and `/api/feedback` (POST/summary). Includes `CosmosActivityStore` for persisting sessions and feedback in Cosmos DB (`esigen_activity`).
+- **`server.py`**: FastAPI ASGI application exposing `/api/health`, `/api/chat`, `/api/chat/stream` (SSE), `/api/auth/signup`, `/api/auth/login`, `/api/auth/me`, `/api/featured-products`, `/api/sessions` (GET/POST/DELETE), `/api/feedback` (POST/summary), `/admin`, and RBAC-protected `/api/admin/analytics`. Includes `CosmosActivityStore` (users, visits, sessions, and feedback in `esigen_activity`) and PBKDF2-SHA256 / HMAC-SHA256 authentication.
 - **`Start_Emerson_Agent.bat`**: Windows batch script for launching `uvicorn server:app` on `127.0.0.1:8000` with one click.
 - **`requirements.txt`**: Python dependency manifest (`fastapi`, `uvicorn`, `pydantic`, `chromadb`, `python-dotenv`, `pypdf`, `beautifulsoup4`, `requests`, `markdown`, `azure-cosmos`).
 
@@ -252,9 +254,10 @@ EsiGen/
 - **`reembed_azure_cosmos.py`**: Batch-embeds all 2,025 chunks in groups of 32 via Microsoft Foundry `text-embedding-3-large` (caching into `azure_embeddings_cache.json`) and updates Cosmos DB so 100% of vector search runs on Microsoft embeddings.
 
 ### 5.3 Frontend Assets (`static/`)
-- **`static/index.html`**: 3-panel enterprise workstation layout (Left: Session History & Product Explorer; Center: Welcome Hero, Chat Stream & Input Dock; Right: Brochures & Docs Inspector).
-- **`static/style.css`**: Emerson corporate styling (`#004B87` Navy, `#00A859` Green, `#0B1727` Sidebar), responsive grid rules, `.citation-pill` styling, and streaming cursor animation.
-- **`static/app.js`**: Client-side engine handling `ReadableStream` SSE token rendering, inline `[D...X...]` clickable citations, Evidence-tag scrubbing, topic-grouped Brochures & Docs scroller (keeps image constant on same-topic turns), collapsible extra sources drawer, `localStorage` caching, and asynchronous sync to `/api/sessions` and `/api/feedback`.
+- **`static/index.html`**: 3-panel enterprise workstation layout (Left: Session History, Product Explorer & User Profile Footer; Center: Welcome Hero, Chat Stream & Input Dock; Right: Brochures & Docs Inspector) plus `#authModal` Sign-In / Create Account overlay.
+- **`static/admin.html`**: RBAC-protected Admin Telemetry & Audit Dashboard displaying Registered Users, Cloud Sessions, Satisfaction Rate, Top Queried Emerson Products, Feedback Audit Log, and Visitor & Sign-In Audit Log (with inline Admin Sign-In / Access Denied gate).
+- **`static/style.css`**: Emerson corporate styling (`#004B87` Navy, `#00A859` Green, `#0B1727` Sidebar), responsive grid rules, `.citation-pill` styling, auth modal styles, and streaming cursor animation.
+- **`static/app.js`**: Client-side engine handling user authentication (`Bearer` tokens & per-user `localStorage` isolation), `ReadableStream` SSE token rendering, inline `[D...X...]` clickable citations with PDF `#page=N` deep-linking, CSV spec table export, Evidence-tag scrubbing, topic-grouped Brochures & Docs scroller, collapsible extra sources drawer, and asynchronous sync to `/api/sessions` and `/api/feedback`.
 - **`static/images/`**: Corporate Emerson logos, favicons, and product schematics/photos (`fb3000-rtu.jpg`, `floboss-s600.jpg`, `pipelinemanager-leak-detection.jpg`, `pipelinestudio-simulation.jpg`, `terminalmanager-terminal.jpg`, `o2cmanager-logistics.jpg`, `openenterprise-scada.jpg`, `rosemount-gc.jpg`).
 
 ### 5.4 Testing, Evaluation, and Configuration Files
@@ -264,6 +267,8 @@ EsiGen/
 - **`foundry_eval_dataset.jsonl`**: 30-row JSONL dataset (`query`, `context`, `response`, `ground_truth`) formatted for upload to Microsoft Foundry's Evaluation portal.
 - **`.env` / `.env.example`**: Active environment secrets (Git-ignored) and public placeholder template.
 - **`.gitignore`**: Prevents committing `.env`, `*.key`, large embedding caches (`embeddings_cache.json`, `azure_embeddings_cache.json`), `__pycache__/`, and binary `*.pdf` manuals.
+- **`Dockerfile` / `.dockerignore`**: Production Python container definition and build exclusions for cloud deployment (Azure Container Apps / App Service).
+- **`.github/workflows/ci.yml`**: GitHub Actions CI workflow that validates Python/JavaScript syntax and verifies the Docker image build on push/PR.
 
 ### 5.5 Data Folders & Documentation
 - **`emerson_products_knowledge_base/`**: Primary curated knowledge repository organized by `midstream_software_solutions/` and `energy_transportation_solutions/`, including `catalog.json` and `product_details/*.md`.

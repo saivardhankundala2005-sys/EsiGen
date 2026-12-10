@@ -407,10 +407,12 @@ curl -X POST "http://127.0.0.1:8000/api/chat" \
 
 ---
 
-### 7.3 Streaming Chat, Cloud Sessions & Feedback
-- `POST /api/chat/stream` — Server-Sent Events (`text/event-stream`) emitting `meta`, `token`, and `done` JSON events for real-time token streaming.
-- `GET /api/sessions` / `POST /api/sessions` / `DELETE /api/sessions/{session_id}` — Cloud conversation history persistence in Azure Cosmos DB (`esigen_activity`).
-- `POST /api/feedback` / `GET /api/feedback/summary` — Thumbs-up/down quality telemetry logging and audit summary in Azure Cosmos DB.
+### 7.3 Streaming Chat, Auth, Cloud Sessions & Admin Telemetry
+- `POST /api/chat/stream` — Server-Sent Events (`text/event-stream`) emitting `meta`, `token`, and `done` JSON events for real-time token streaming with PDF `#page=N` deep-linking and CSV spec export.
+- `POST /api/auth/signup` / `POST /api/auth/login` / `GET /api/auth/me` — PBKDF2-SHA256 user registration, HMAC-SHA256 bearer token authentication, and `workspace_visit` / `login` / `signup` audit logging in Cosmos DB (`esigen_activity`).
+- `GET /api/sessions` / `POST /api/sessions` / `DELETE /api/sessions/{session_id}` — Per-user cloud conversation history persistence in Azure Cosmos DB (`esigen_activity`), scoped by `user_email`.
+- `POST /api/feedback` / `GET /api/feedback/summary` — Thumbs-up/down quality telemetry logging (attributed to the signed-in `user_email`) and audit summary in Azure Cosmos DB.
+- `GET /admin` & `GET /api/admin/analytics` — Role-Based Access Controlled (RBAC via `ADMIN_EMAILS`) Admin Analytics Dashboard displaying KPIs, top queried Emerson products, Feedback Audit Log, and Visitor & Sign-In Audit Log.
 - `GET /api/featured-products` — Returns curated quick-start product cards with pre-filled engineering inquiries.
 
 ---
@@ -498,13 +500,16 @@ For complete Azure ARM templates, Bicep definitions, and Semantic Kernel code sa
 
 ```
 EsiGen/
-|-- .env.example                                      # Environment variables template
+|-- .env.example                                      # Environment variables template (includes ESIGEN_AUTH_SECRET & ADMIN_EMAILS)
 |-- .gitignore                                         # Git ignore configuration
+|-- Dockerfile                                         # Production container image for FastAPI/Uvicorn
+|-- .dockerignore                                      # Docker build context exclusions
+|-- .github/workflows/ci.yml                           # GitHub Actions CI pipeline (syntax checks & Docker build)
 |-- README.md                                          # Developer Architecture and Implementation Guide
 |-- requirements.txt                                   # Python dependencies list
 |-- Start_Emerson_Agent.bat                            # Windows one-click batch launcher
 |
-|-- server.py                                          # FastAPI application, SSE streaming, cloud sessions & feedback
+|-- server.py                                          # FastAPI application, RBAC Auth, SSE streaming, cloud sessions & admin telemetry
 |-- agent.py                                           # RAG brain, Azure Foundry + Cosmos DB retrieval, guardrails
 |-- test_suite.py                                      # 6-case automated integration test suite
 |-- evaluate_rag.py                                    # 30-question RAG evaluation suite & Foundry dataset exporter
@@ -525,9 +530,10 @@ EsiGen/
 |   +-- midstream_software_solutions/                  # PipelineManager, PipelineStudio documentation
 |
 |-- static/                                            # Front-end workstation client
-|   |-- index.html                                     # 3-panel Copilot web layout
-|   |-- style.css                                      # Emerson corporate stylesheet
-|   |-- app.js                                         # Client state, scroller feed & history manager
+|   |-- index.html                                     # 3-panel Copilot web layout & Sign-In/Sign-Up modal
+|   |-- admin.html                                     # RBAC-protected Admin Telemetry & Visitor Audit Log dashboard
+|   |-- style.css                                      # Emerson corporate stylesheet & auth modal styles
+|   |-- app.js                                         # Client state, auth, CSV export, PDF #page=N citations & scroller feed
 |   +-- images/                                        # Emerson corporate logos & product schematics
 |
 +-- Documentation, Evaluation & Mentor Reports:

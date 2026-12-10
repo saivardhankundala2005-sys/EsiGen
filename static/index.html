@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=5.0">
+    <link rel="stylesheet" href="/static/style.css?v=5.2">
     <!-- Marked.js for fast markdown rendering -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
@@ -104,7 +104,27 @@
                             <span class="nav-sub">Rosemount 370XA / 700XA</span>
                         </div>
                     </button>
+                    <button class="quick-nav-btn" onclick="sendStarterQuery('Compare DeltaV FB3000 RTU, FloBoss S600+, and ROC800 Series in a side-by-side specification table covering purpose, meter runs, protocols, and configuration software.')">
+                        <span class="nav-icon">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                        </span>
+                        <div class="nav-text">
+                            <span class="nav-title">Compare Products</span>
+                            <span class="nav-sub">FB3000 vs S600+ vs ROC800</span>
+                        </div>
+                    </button>
                 </div>
+            </div>
+
+            <div class="sidebar-user-footer" id="userProfileFooter" style="display: none;">
+                <div class="user-profile-info">
+                    <div class="user-avatar-circle" id="userAvatarInitials">U</div>
+                    <div class="user-meta-text">
+                        <div class="user-display-name" id="userDisplayName">Engineer</div>
+                        <div class="user-display-email" id="userDisplayEmail">user@emerson.com</div>
+                    </div>
+                </div>
+                <button type="button" class="user-logout-btn" onclick="logoutUser()" title="Sign Out">Sign Out</button>
             </div>
 
         </aside>
@@ -126,6 +146,10 @@
                 </div>
 
                 <div class="header-right">
+                    <a href="/admin" class="header-icon-btn" style="text-decoration: none;" title="Open Admin Feedback & Cosmos DB Analytics Dashboard">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                        <span>Analytics</span>
+                    </a>
                     <button class="header-icon-btn" onclick="clearCurrentChat()" title="Clear Current Conversation Thread">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         <span>Clear</span>
@@ -244,7 +268,44 @@
         </aside>
     </div>
 
+    <!-- Sign In / Sign Up Modal -->
+    <div class="auth-overlay" id="authModal" style="display: none;">
+        <div class="auth-card">
+            <div class="auth-header">
+                <img src="/static/images/emerson-logo-horizontal.png" alt="Emerson" style="height: 24px;">
+                <span class="auth-pill">EsiGen Access</span>
+            </div>
+            <h2 class="auth-title" id="authHeading">Sign in to EsiGen</h2>
+            <p class="auth-subtitle">Your sessions, cited brochures, and inquiry history are saved to your account.</p>
+
+            <div class="auth-tabs">
+                <button type="button" class="auth-tab active" id="tabSignIn" onclick="switchAuthTab('login')">Sign In</button>
+                <button type="button" class="auth-tab" id="tabSignUp" onclick="switchAuthTab('signup')">Create Account</button>
+            </div>
+
+            <form id="authForm" onsubmit="handleAuthSubmit(event)">
+                <div id="signupFields" style="display: none;">
+                    <label class="auth-label" for="authName">Full Name</label>
+                    <input class="auth-input" type="text" id="authName" placeholder="e.g. Sai Vardhan">
+
+                    <label class="auth-label" for="authDepartment">Department / Role</label>
+                    <input class="auth-input" type="text" id="authDepartment" placeholder="e.g. Midstream Automation" value="Engineering">
+                </div>
+
+                <label class="auth-label" for="authEmail">Work Email</label>
+                <input class="auth-input" type="email" id="authEmail" placeholder="name@emerson.com" required>
+
+                <label class="auth-label" for="authPassword">Password</label>
+                <input class="auth-input" type="password" id="authPassword" placeholder="Minimum 4 characters" required minlength="4">
+
+                <div class="auth-error" id="authErrorMsg" style="display: none;"></div>
+
+                <button type="submit" class="auth-submit-btn" id="authSubmitBtn">Sign In</button>
+            </form>
+        </div>
+    </div>
+
     <!-- Application Script -->
-    <script src="/static/app.js?v=5.0"></script>
+    <script src="/static/app.js?v=5.2"></script>
 </body>
 </html>
